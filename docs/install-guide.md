@@ -91,9 +91,9 @@ The app ships with **Sandbox / Test mode** checkout — the modal always shows �
 5. Launch it from the home screen icon — it opens full-screen (standalone) with no address bar
 
 **What to verify**
-- `https://<deployed-url>/manifest.json` → `display: "standalone"`, `start_url: "/"`, `background_color: "#F5F1E6"`, `theme_color: "#123B2A"`
+- `https://<deployed-url>/manifest.json` → `display: "standalone"`, `start_url: "/"`, `background_color: "#FFFFFF"`, `theme_color: "#16A34A"`
 - `appleWebApp`: `capable: true`, `statusBarStyle: "default"`, `title: "PH Golf Tour"`
-- `viewportFit: "cover"` (notch / home-indicator safe area), `themeColor: "#123B2A"`
+- `viewportFit: "cover"` (notch / home-indicator safe area), `themeColor: "#16A34A"`
 - Icons: `/apple-touch-icon.png` (180×180), `/icon-192.png`, `/icon-512.png`, `/icon-1024.png`, `/icon-maskable-192.png`, `/icon-maskable-512.png`
 - iOS "Add to Home Screen" only works over **HTTPS** (the Vercel URL is HTTPS).
 - On Android, Chrome's menu → **Add to Home screen / Install app** works with the same manifest.
@@ -205,9 +205,9 @@ chmod +x gradlew
 5. 홈 화면의 아이콘으로 실행하면 주소창 없이 전체 화면(standalone)으로 열립니다
 
 **확인 포인트**
-- `https://<배포주소>/manifest.json` → `display: "standalone"`, `start_url: "/"`, `background_color: "#F5F1E6"`, `theme_color: "#123B2A"`
+- `https://<배포주소>/manifest.json` → `display: "standalone"`, `start_url: "/"`, `background_color: "#FFFFFF"`, `theme_color: "#16A34A"`
 - `appleWebApp`: `capable: true`, `statusBarStyle: "default"`, `title: "PH Golf Tour"`
-- `viewportFit: "cover"` (노치·홈 인디케이터 영역 대응), `themeColor: "#123B2A"`
+- `viewportFit: "cover"` (노치·홈 인디케이터 영역 대응), `themeColor: "#16A34A"`
 - 아이콘: `/apple-touch-icon.png` (180×180), `/icon-192.png`, `/icon-512.png`, `/icon-1024.png`, `/icon-maskable-192.png`, `/icon-maskable-512.png`
 - iOS 홈 화면 추가는 **HTTPS**에서만 동작합니다 (Vercel 주소는 HTTPS).
 - Android Chrome에서는 메뉴 → **홈 화면에 추가 / 앱 설치**로 같은 매니페스트를 사용할 수 있습니다.

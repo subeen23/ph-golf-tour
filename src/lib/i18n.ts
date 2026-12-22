@@ -32,6 +32,17 @@ export const I18N: Record<Lang, Dict> = {
     navshort_quote: "Quote",
     nav_aria: "Sections",
 
+    // Quick search pill bar
+    qs_aria: "Trip search",
+    qs_placeholder: "Where to play? · Dates · Golfers",
+    qs_where: "Where to play?",
+    qs_when: "Trip start date",
+    qs_golfers: "Golfers",
+    qs_any_date: "Any date",
+    qs_search: "Search trips",
+    qs_collapse: "Close quick search",
+    qs_hint: "Pick a region, a start date and your group size — we'll open the matching estimate.",
+
     // Facts bar
     f_flight: "Direct flight from ICN",
     f_best: "Best days",
@@ -43,6 +54,14 @@ export const I18N: Record<Lang, Dict> = {
     ov_lead:
       "Compare all three Philippines golf regions — direct flights from Incheon, signature courses, dining and a 3N4D starting estimate — then fine-tune every detail.",
     ov_selected: "Selected",
+    ov_meta_pkg: "3N4D · Flight + Hotel",
+    ov_rating_aria: "Guide rating {rating} out of 5",
+    ov_per_golfer_short: "/ golfer",
+    ov_book_now: "Book Now",
+    ov_save_region: "Save {name}",
+    ov_unsave_region: "Remove {name} from favorites",
+    ov_saved_toast: "Saved {name} to your favorites.",
+    ov_unsaved_toast: "Removed {name} from your favorites.",
     ov_explore: "Explore this region",
     ov_view_itin: "3N4D itinerary",
     ov_from_label: "3N4D from",
@@ -325,6 +344,17 @@ export const I18N: Record<Lang, Dict> = {
     navshort_quote: "견적",
     nav_aria: "섹션",
 
+    // Quick search pill bar
+    qs_aria: "여행 검색",
+    qs_placeholder: "어디로 갈까요? · 날짜 · 인원",
+    qs_where: "어디서 라운딩할까요?",
+    qs_when: "출발일",
+    qs_golfers: "인원(명)",
+    qs_any_date: "날짜 미정",
+    qs_search: "여행 찾기",
+    qs_collapse: "빠른 검색 닫기",
+    qs_hint: "지역·날짜·인원을 고르면 맞는 견적을 바로 열어 드립니다.",
+
     // Facts bar
     f_flight: "인천 직항",
     f_best: "추천 요일",
@@ -336,6 +366,14 @@ export const I18N: Record<Lang, Dict> = {
     ov_lead:
       "인천 직항, 대표 골프장, 맛집, 3박 4일 최소 예상까지 — 필리핀 골프 3개 지역을 한눈에 비교하고 세부 일정을 조정해 보세요.",
     ov_selected: "선택됨",
+    ov_meta_pkg: "3박 4일 · 항공 + 호텔",
+    ov_rating_aria: "가이드 평점 5점 만점에 {rating}",
+    ov_per_golfer_short: "/ 1인",
+    ov_book_now: "예약하기",
+    ov_save_region: "{name} 저장",
+    ov_unsave_region: "{name} 저장 취소",
+    ov_saved_toast: "{name}을(를) 즐겨찾기에 저장했습니다.",
+    ov_unsaved_toast: "{name}을(를) 즐겨찾기에서 삭제했습니다.",
     ov_explore: "이 지역 둘러보기",
     ov_view_itin: "3박 4일 일정",
     ov_from_label: "3박 4일 최소 예상",

@@ -57,6 +57,7 @@ export function defaultState(): AppState {
     favorites,
     diningPerNightUsd: 45,
     note: "",
+    savedRegions: [],
     savedPlans: [],
     lastRef: null,
     inquiryDraft: { name: "", contact: "", replyLang: "en", note: "" },
@@ -121,6 +122,13 @@ function sanitizeFavorites(regionId: RegionId, v: unknown): string[] {
   if (!Array.isArray(v)) return [];
   return Array.from(
     new Set(v.filter((x): x is string => typeof x === "string" && region.spots.some((s) => s.id === x)))
+  );
+}
+
+function sanitizeSavedRegions(v: unknown): RegionId[] {
+  if (!Array.isArray(v)) return [];
+  return Array.from(
+    new Set(v.filter((x): x is RegionId => x === "clark" || x === "tagaytay" || x === "cebu"))
   );
 }
 
@@ -286,6 +294,7 @@ export function loadState(): AppState {
     lang: asLang(raw.lang, base.lang),
     tab: asTab(raw.tab, base.tab),
     summaryLang: asLang(raw.summaryLang, base.summaryLang),
+    savedRegions: sanitizeSavedRegions(raw.savedRegions),
     savedPlans,
     lastRef: typeof raw.lastRef === "string" ? raw.lastRef : null,
     inquiryDraft: sanitizeInquiryDraft(raw.inquiryDraft),
@@ -314,6 +323,7 @@ export function makeSavedPlan(state: AppState, id: string): SavedPlan {
     lang,
     tab,
     summaryLang,
+    savedRegions,
     savedPlans,
     lastRef,
     inquiryDraft,
@@ -324,6 +334,7 @@ export function makeSavedPlan(state: AppState, id: string): SavedPlan {
   void lang;
   void tab;
   void summaryLang;
+  void savedRegions;
   void savedPlans;
   void lastRef;
   void inquiryDraft;

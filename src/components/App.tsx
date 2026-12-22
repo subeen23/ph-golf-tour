@@ -37,11 +37,10 @@ import CoursesPanel from "./CoursesPanel";
 import EstimatorCard from "./EstimatorCard";
 import FoodPanel from "./FoodPanel";
 import ItineraryPanel from "./ItineraryPanel";
-import { BottomNav, FactsBar, RegionStrip, SectionNav } from "./nav";
+import { BottomNav, FactsBar, QuickSearch, RegionStrip, SectionNav, TopBar } from "./nav";
 import OverviewPanel from "./OverviewPanel";
 import QuotePanel from "./QuotePanel";
 import StayPanel from "./StayPanel";
-import { Crest } from "./ui";
 
 interface ToastState {
   kind: "ok" | "err";
@@ -130,6 +129,28 @@ export default function App() {
       const next = cur.includes(spotId) ? cur.filter((id) => id !== spotId) : [...cur, spotId];
       return { ...s, favorites: { ...s.favorites, [s.region]: next } };
     });
+
+  const toggleSavedRegion = (id: RegionId) => {
+    const has = state.savedRegions.includes(id);
+    setState((s) => ({
+      ...s,
+      savedRegions: has ? s.savedRegions.filter((r) => r !== id) : [...s.savedRegions, id],
+    }));
+    setToast({
+      kind: "ok",
+      key: has ? "ov_unsaved_toast" : "ov_saved_toast",
+      vars: { name: REGIONS[id].short[lang] },
+    });
+  };
+
+  const handleQuickSearchSubmit = () => {
+    patch({ tab: "overview" });
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        document.getElementById("trip-cards")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  };
 
   const est = computeEstimate(region, {
     golfers: state.golfers,
@@ -231,92 +252,56 @@ export default function App() {
 
   return (
     <div
-      className="min-h-screen pb-[calc(70px+env(safe-area-inset-bottom))] lg:pb-0"
+      className="min-h-screen bg-[color:var(--bg)] pb-[calc(70px+env(safe-area-inset-bottom))] lg:pb-0"
       data-lang={state.lang}
       data-region={state.region}
       data-tab={state.tab}
     >
-      {/* ---------- Hero ---------- */}
-      <header className="relative overflow-hidden bg-[color:var(--fairway)] text-[#F8F4EA]">
-        <img
-          src={region.img}
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover opacity-45"
-          data-testid="hero-img"
-        />
-        <div className="hero-shade absolute inset-0" />
-        <div className="relative mx-auto flex max-w-6xl flex-col gap-5 px-4 pb-14 pt-[max(14px,env(safe-area-inset-top))] lg:gap-7 lg:px-8 lg:pb-16 lg:pt-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Crest size={34} />
-              <div className="leading-tight">
-                <div className="text-[13.5px] font-bold tracking-[0.14em]">PH GOLF TOUR</div>
-                <div className="text-[10.5px] text-white/70 lg:text-[11px]">
-                  {t(lang, "brand_tag")}
-                </div>
-              </div>
-            </div>
-
-            <div
-              className="inline-flex rounded-full border border-white/25 bg-white/10 p-1 backdrop-blur"
-              role="group"
-              aria-label={t(lang, "lang_aria")}
-              data-testid="lang-toggle"
-            >
-              <button
-                type="button"
-                onClick={() => setLang("en")}
-                aria-pressed={lang === "en"}
-                className={`min-h-[36px] rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
-                  lang === "en" ? "bg-[#F8F4EA] text-[#123B2A]" : "text-white/85"
-                }`}
-                data-testid="lang-en"
-              >
-                EN
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang("ko")}
-                aria-pressed={lang === "ko"}
-                className={`min-h-[36px] rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
-                  lang === "ko" ? "bg-[#F8F4EA] text-[#123B2A]" : "text-white/85"
-                }`}
-                data-testid="lang-ko"
-              >
-                한국어
-              </button>
-            </div>
-          </div>
-
-          <div className="max-w-2xl">
-            <div className="mb-1 text-[10.5px] font-semibold tracking-[0.16em] text-[color:var(--brass-bright)]">
-              {t(lang, "hero_eyebrow")}
-            </div>
-            <h1
-              className="font-display text-[28px] font-bold leading-tight lg:text-[38px]"
-              data-testid="hero-title"
-            >
-              {region.title[lang]}
-            </h1>
-            <p
-              className="mt-1 text-[13.5px] leading-relaxed text-[#F8F4EA]/85 lg:text-[15px]"
-              data-testid="hero-sub"
-            >
-              {region.sub[lang]}
-            </p>
-          </div>
-        </div>
-      </header>
+      {/* ---------- Sticky white top bar ---------- */}
+      <TopBar lang={lang} onLang={setLang} />
 
       {/* ---------- Main ---------- */}
-      <main className="relative z-10 mx-auto -mt-8 w-full max-w-6xl px-4 lg:px-8">
-        <RegionStrip lang={lang} region={state.region} onSelect={setRegion} />
+      <main className="relative mx-auto w-full max-w-6xl px-4 lg:px-8">
+        {/* Page heading for the active region */}
+        <section className="pb-2 pt-3 lg:pb-4 lg:pt-7">
+          <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-[color:var(--brand-ink)] lg:text-[10.5px]">
+            {t(lang, "hero_eyebrow")}
+          </div>
+          <h1
+            className="mt-0.5 font-display text-[24px] font-extrabold leading-tight tracking-tight lg:mt-1 lg:text-[34px]"
+            data-testid="hero-title"
+          >
+            {region.title[lang]}
+          </h1>
+          <p
+            className="mt-0.5 max-w-2xl text-[12.5px] leading-snug text-[color:var(--muted)] lg:mt-1 lg:text-[15px] lg:leading-relaxed"
+            data-testid="hero-sub"
+          >
+            {region.sub[lang]}
+          </p>
+        </section>
+
+        <QuickSearch
+          lang={lang}
+          region={state.region}
+          golfers={state.golfers}
+          nights={state.nights}
+          startDate={state.startDate}
+          onRegion={setRegion}
+          onGolfers={changeGolfers}
+          onDate={(iso: string) => patch({ startDate: iso })}
+          onSubmit={handleQuickSearchSubmit}
+        />
+
+        <div className="mt-2.5">
+          <RegionStrip lang={lang} region={state.region} onSelect={setRegion} />
+        </div>
         <FactsBar lang={lang} region={state.region} tee={state.tee} />
         <SectionNav lang={lang} tab={state.tab} onSelect={(tab) => setTab(tab, true)} />
 
         <div
-          className={`mt-1 grid grid-cols-1 gap-4 lg:gap-6 ${
+          id="trip-cards"
+          className={`mt-4 grid scroll-mt-[72px] grid-cols-1 gap-4 lg:mt-5 lg:gap-6 ${
             showSidebar ? "lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start" : ""
           }`}
         >
@@ -326,6 +311,7 @@ export default function App() {
                 lang={lang}
                 activeRegion={state.region}
                 currency={state.currency}
+                savedRegions={state.savedRegions}
                 onRegionSelect={(id, top) => {
                   setRegion(id);
                   if (top) scrollTop();
@@ -334,6 +320,7 @@ export default function App() {
                   setTab(tab);
                   if (top) scrollTop();
                 }}
+                onToggleSaveRegion={toggleSavedRegion}
               />
             )}
             {state.tab === "itinerary" && (
@@ -410,7 +397,7 @@ export default function App() {
           </div>
 
           {showSidebar && (
-            <div className="hidden lg:sticky lg:top-[70px] lg:block">
+            <div className="hidden lg:sticky lg:top-[76px] lg:block">
               <EstimatorCard
                 lang={lang}
                 golfers={state.golfers}

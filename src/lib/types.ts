@@ -117,6 +117,8 @@ export interface Region {
   id: RegionId;
   img: string;
   flightBaseUsd: number;
+  /** Editorial guide score (0–5) shown on the booking cards. */
+  rating: number;
   title: Localized;
   /** Short label for the region strip. */
   short: Localized;
@@ -157,6 +159,8 @@ export interface AppState extends PlanSnapshot {
   lang: Lang;
   tab: TabId;
   summaryLang: Lang;
+  /** Regions the user hearted on the trip cards (device-local). */
+  savedRegions: RegionId[];
   savedPlans: SavedPlan[];
   /** Set after a save/copy so the UI can confirm the demo action. */
   lastRef: string | null;

@@ -2,29 +2,24 @@
 
 import { Minus, Plus } from "lucide-react";
 
-/** Small country-club crest (brass ring, linen pennant, dimpled ball). */
+/** Clean modern golf-flag mark (leaf-green pennant on a soft tint tile). */
 export function Crest({ size = 28, className }: { size?: number; className?: string }) {
   return (
     <svg
-      viewBox="0 0 48 48"
+      viewBox="0 0 36 36"
       width={size}
       height={size}
       aria-hidden="true"
       className={className}
       data-testid="brand-crest"
     >
-      <circle cx="24" cy="24" r="22" fill="#123B2A" stroke="#B88E38" strokeWidth="2.5" />
-      <circle cx="24" cy="24" r="18.5" fill="none" stroke="#F5F1E6" strokeOpacity="0.4" strokeWidth="1" />
-      <line x1="29" y1="11.5" x2="29" y2="32" stroke="#B88E38" strokeWidth="2.2" strokeLinecap="round" />
-      <circle cx="29" cy="10.8" r="2" fill="#D4AE5C" />
-      <polygon points="29.8,13.2 40,17.6 29.8,22.2" fill="#F5F1E6" />
-      <polygon points="29.8,19.2 36.2,17.7 29.8,22.2" fill="#D6CEBA" />
-      <ellipse cx="29.4" cy="32.2" rx="4.6" ry="1.5" fill="#071912" stroke="#C59D4B" strokeWidth="1" />
-      <circle cx="17" cy="28.6" r="5.3" fill="#F5F1E6" />
-      <circle cx="15.7" cy="27" r="0.95" fill="#C4BCA6" />
-      <circle cx="18.5" cy="27.6" r="0.95" fill="#C4BCA6" />
-      <circle cx="16.9" cy="30.1" r="0.95" fill="#C4BCA6" />
-      <circle cx="19.3" cy="30" r="0.8" fill="#C4BCA6" />
+      <rect x="1" y="1" width="34" height="34" rx="11" fill="var(--brand-soft)" />
+      <path d="M12.5 8.5v19" stroke="var(--fairway)" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M13.8 9.4l11.6 4.1-11.6 4.6z" fill="var(--fairway)" />
+      <ellipse cx="12.5" cy="27.6" rx="5.4" ry="1.7" fill="var(--fairway)" opacity="0.18" />
+      <circle cx="24.4" cy="24.6" r="3" fill="var(--paper)" stroke="var(--fairway)" strokeWidth="1.5" />
+      <circle cx="23.5" cy="23.7" r="0.6" fill="var(--fairway)" opacity="0.55" />
+      <circle cx="25.4" cy="24.9" r="0.6" fill="var(--fairway)" opacity="0.55" />
     </svg>
   );
 }

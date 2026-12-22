@@ -1,6 +1,6 @@
 import type { HotelTier, Localized, Region, RegionId, TabId, TeeTime } from "./types";
 
-export const REGION_ORDER: RegionId[] = ["clark", "tagaytay", "cebu"];
+export const REGION_ORDER: RegionId[] = ["tagaytay", "clark", "cebu"];
 
 export const TEE_TIMES: TeeTime[] = ["06:30", "07:00", "07:30", "08:00"];
 
@@ -18,6 +18,7 @@ export const REGIONS: Record<RegionId, Region> = {
     id: "tagaytay",
     img: "/images/tagaytay.webp",
     flightBaseUsd: 260,
+    rating: 4.9,
     title: { en: "Tagaytay & Manila", ko: "따가이따이 & 마닐라" },
     short: { en: "Tagaytay", ko: "따가이따이" },
     shortSub: { en: "Midlands & BGC", ko: "미드랜드·BGC" },
@@ -208,6 +209,7 @@ export const REGIONS: Record<RegionId, Region> = {
     id: "clark",
     img: "/images/clark.jpg",
     flightBaseUsd: 240,
+    rating: 4.8,
     title: { en: "Clark & Angeles", ko: "클라크 & 앙헬레스" },
     short: { en: "Clark", ko: "클라크" },
     shortSub: { en: "Mimosa & Hann", ko: "미모사·한 카지노" },
@@ -376,6 +378,7 @@ export const REGIONS: Record<RegionId, Region> = {
     id: "cebu",
     img: "/images/cebu.jpg",
     flightBaseUsd: 290,
+    rating: 4.7,
     title: { en: "Cebu & Mactan", ko: "세부 & 막탄" },
     short: { en: "Cebu", ko: "세부" },
     shortSub: { en: "Resort & Beach", ko: "리조트·비치" },

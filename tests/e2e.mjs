@@ -662,7 +662,7 @@ await page.waitForTimeout(350);
 check((await page.getAttribute("html", "lang")) === "ko", "html lang = ko after toggle");
 check((await txt('[data-testid="hero-title"]')) === "따가이따이 & 마닐라", "KO hero title");
 check((await txt('[data-testid="hero-sub"]')).includes("따알 화산 호수 뷰"), "KO hero subtitle");
-check((await bodyText()).includes("PH GOLF TOUR"), "Brand name kept as PH GOLF TOUR");
+check((await bodyText()).includes("PH Golf Tour"), "Brand wordmark PH Golf Tour kept in KO mode");
 check((await bodyText()).includes("2026 필리핀 골프 가이드"), "KO brand tag");
 check((await bodyText()).includes("골프 지역 선택"), "KO overview heading");
 check((await bodyText()).includes("이 지역 둘러보기"), "KO explore button");
@@ -1010,7 +1010,7 @@ for (const a of assetChecks.out) {
 }
 const manifest = assetChecks.manifest;
 check(manifest.display === "standalone", "Manifest display = standalone");
-check(manifest.theme_color === "#123B2A" && manifest.background_color === "#F5F1E6", "Manifest theme/background colors");
+check(manifest.theme_color === "#16A34A" && manifest.background_color === "#FFFFFF", "Manifest theme/background colors (Clean Modern #16A34A / #FFFFFF)");
 check(manifest.icons.length === 5, "Manifest lists 5 icons (any + maskable + apple)");
 const headMeta = await page.evaluate(() => ({
   appleCapable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute("content"),
@@ -1022,7 +1022,7 @@ const headMeta = await page.evaluate(() => ({
 }));
 check(headMeta.appleCapable === "yes", "apple-mobile-web-app-capable = yes");
 check(headMeta.appleTitle === "PH Golf Tour", "apple-mobile-web-app-title = PH Golf Tour");
-check(headMeta.themeColor === "#123B2A", "theme-color = #123B2A");
+check(headMeta.themeColor === "#16A34A", "theme-color = #16A34A");
 check((headMeta.viewport || "").includes("viewport-fit=cover"), "viewport-fit=cover present");
 check(headMeta.manifest === "/manifest.json", "manifest link present");
 check((headMeta.appleIcon || "").includes("apple-touch-icon"), "apple-touch-icon link present");
@@ -1100,7 +1100,7 @@ await darkPage.goto(BASE + "/", { waitUntil: "networkidle" });
 await darkPage.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
 await darkPage.waitForTimeout(350);
 const darkBg = await darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
-check(darkBg === "rgb(14, 24, 19)", `Dark mode body background applies (${darkBg})`);
+check(darkBg === "rgb(11, 17, 32)", `Dark mode body background applies (${darkBg})`);
 check(
   await darkPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
   "No horizontal overflow in dark mode"
@@ -1113,6 +1113,310 @@ await darkPage.waitForTimeout(400);
 await darkPage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-dark-quote.png") });
 check(darkErrors.length === 0, `No console/page errors in dark mode (${darkErrors.length})${darkErrors.length ? " :: " + darkErrors.join(" | ") : ""}`);
 await darkCtx.close();
+
+/* -------------------------------------------------------------------------- */
+section("10c · Clean Modern v3 redesign — top bar, quick search, pills, photo cards");
+const v3ctx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: "en-US",
+});
+const v3 = await v3ctx.newPage();
+const v3Errors = [];
+v3.on("console", (m) => {
+  if (m.type() === "error") v3Errors.push(m.text());
+});
+v3.on("pageerror", (e) => v3Errors.push("PAGEERROR " + e.message));
+const v3ls = () => v3.evaluate(() => JSON.parse(localStorage.getItem("pgt.v1.state") || "null"));
+const v3Txt = async (sel) => (await v3.locator(sel).first().innerText()).trim();
+const v3WaitToastGone = async () => {
+  await v3
+    .waitForFunction(() => !document.querySelector('[data-testid="toast"]'), null, { timeout: 8000 })
+    .catch(() => {});
+  await v3.waitForTimeout(150);
+};
+await v3.goto(BASE + "/", { waitUntil: "networkidle" });
+await v3.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
+await v3.waitForTimeout(500);
+
+// --- White Clean Modern canvas + sticky white top bar ---
+const v3Styles = await v3.evaluate(() => {
+  const topbar = document.querySelector('[data-testid="topbar"]');
+  const body = getComputedStyle(document.body);
+  const tb = topbar ? getComputedStyle(topbar) : null;
+  return {
+    bodyBg: body.backgroundColor,
+    bodyColor: body.color,
+    topbarPos: tb?.position,
+    topbarBg: tb?.backgroundColor,
+    topbarHeight: Math.round(topbar?.getBoundingClientRect().height ?? 0),
+  };
+});
+check(v3Styles.bodyBg === "rgb(255, 255, 255)", `Light theme body background is crisp white (${v3Styles.bodyBg})`);
+check(v3Styles.bodyColor === "rgb(17, 24, 39)", `Body ink is dark slate #111827 (${v3Styles.bodyColor})`);
+check(v3Styles.topbarPos === "sticky", "Top bar is sticky");
+check(v3Styles.topbarBg === "rgb(255, 255, 255)", `Top bar is crisp white (${v3Styles.topbarBg})`);
+check(
+  v3Styles.topbarHeight >= 56 && v3Styles.topbarHeight <= 72,
+  `Top bar is compact (${v3Styles.topbarHeight}px)`
+);
+check(await v3.locator('[data-testid="brand-crest"]').first().isVisible(), "Green flag brand mark visible in top bar");
+check((await v3Txt('[data-testid="topbar"]')).includes("PH Golf Tour"), "Top bar shows the PH Golf Tour wordmark");
+const v3Lang = (await v3Txt('[data-testid="lang-toggle"]')).replace(/\s+/g, " ");
+check(v3Lang.includes("EN") && v3Lang.includes("한국어"), "Rounded language pill shows EN and 한국어");
+// Top bar stays pinned while scrolling
+await v3.evaluate(() => {
+  document.documentElement.style.scrollBehavior = "auto";
+  window.scrollTo(0, 600);
+});
+await v3.waitForTimeout(250);
+const topbarTop = await v3.evaluate(() =>
+  Math.round(document.querySelector('[data-testid="topbar"]').getBoundingClientRect().top)
+);
+check(topbarTop === 0, `Top bar stays pinned at the top while scrolling (top=${topbarTop})`);
+await v3.evaluate(() => window.scrollTo(0, 0));
+await v3.waitForTimeout(250);
+
+// --- Region filter pills with pin icons ---
+check((await v3.locator('[data-testid^="region-tab-"]').count()) === 3, "3 region filter pills rendered");
+check(
+  (await v3.locator('[data-testid="region-tab-tagaytay"]').getAttribute("aria-pressed")) === "true",
+  "Tagaytay pill is active by default"
+);
+const pillStyle = await v3.locator('[data-testid="region-tab-tagaytay"]').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return { bg: cs.backgroundColor, border: cs.borderColor, color: cs.color };
+});
+check(pillStyle.bg === "rgb(236, 253, 245)", `Active pill uses soft green tint #ECFDF5 (${pillStyle.bg})`);
+check(pillStyle.border === "rgb(22, 163, 74)" && pillStyle.color === "rgb(21, 128, 61)", "Active pill has #16A34A border + #15803D text");
+check(
+  (await v3.locator('[data-testid="region-tab-tagaytay"] svg').count()) === 1,
+  "Region pills include a pin icon"
+);
+
+// --- Photo cards: rating/meta line, green price, heart save, Book Now ---
+check((await v3Txt('[data-testid="hub-meta-tagaytay"]')).includes("4.9"), "Card shows guide rating 4.9");
+check(
+  (await v3Txt('[data-testid="hub-meta-tagaytay"]')).includes("3N4D · Flight + Hotel"),
+  "Card metadata line shows 3N4D · Flight + Hotel"
+);
+const priceStyle = await v3.locator('[data-testid="hub-from-tagaytay"]').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return { color: cs.color, weight: Number(cs.fontWeight) };
+});
+check(priceStyle.color === "rgb(22, 163, 74)", `Card price is bold leaf green #16A34A (${priceStyle.color})`);
+check(priceStyle.weight >= 700, `Card price is bold (${priceStyle.weight})`);
+check((await v3Txt('[data-testid="hub-from-tagaytay"]')) === "$975", "Card price is $975 for Tagaytay");
+check((await v3Txt('[data-testid="hub-book-tagaytay"]')) === "Book Now", "Card shows a Book Now CTA");
+
+// Heart save toggle + persistence
+check(
+  (await v3.locator('[data-testid="hub-save-tagaytay"]').getAttribute("aria-pressed")) === "false",
+  "Heart save toggle starts unsaved"
+);
+await v3.locator('[data-testid="hub-save-tagaytay"]').click();
+await v3.waitForTimeout(300);
+check(
+  (await v3.locator('[data-testid="hub-save-tagaytay"]').getAttribute("aria-pressed")) === "true",
+  "Heart toggle marks Tagaytay saved"
+);
+check((await v3Txt('[data-testid="toast"]')).includes("Saved Tagaytay to your favorites."), "Saving a region shows a toast");
+let v3st = await v3ls();
+check(v3st && v3st.savedRegions.includes("tagaytay"), "Saved region persisted in localStorage");
+await v3.reload({ waitUntil: "networkidle" });
+await v3.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
+await v3.waitForTimeout(450);
+check(
+  (await v3.locator('[data-testid="hub-save-tagaytay"]').getAttribute("aria-pressed")) === "true",
+  "Saved heart persists after reload"
+);
+await v3.locator('[data-testid="hub-save-tagaytay"]').click();
+await v3.waitForTimeout(250);
+check(
+  (await v3.locator('[data-testid="hub-save-tagaytay"]').getAttribute("aria-pressed")) === "false",
+  "Heart toggle can un-save a region"
+);
+await v3WaitToastGone();
+
+// Quick search pill bar: opens region / date / golfer controls and applies them
+check(
+  (await v3Txt('[data-testid="qs-toggle"]')).includes("Where to play? · Dates · Golfers"),
+  "Quick search pill shows the compact 'Where to play? · Dates · Golfers' placeholder"
+);
+await v3.locator('[data-testid="qs-toggle"]').click();
+await v3.locator('[data-testid="qs-panel"]').waitFor({ state: "visible" });
+check((await v3.locator('[data-testid^="qs-region-"]').count()) === 3, "Quick search opens region pills");
+check((await v3Txt('[data-testid="qs-golfers"]')) === "4", "Quick search golfers starts at 4");
+await v3.locator('[data-testid="qs-region-cebu"]').click();
+await v3.locator('[data-testid="qs-date"]').fill("2027-02-05");
+await v3.locator('[data-testid="qs-golfers-plus"]').click();
+await v3.waitForTimeout(250);
+check((await v3Txt('[data-testid="qs-golfers"]')) === "5", "Quick search golfers + → 5");
+check((await v3Txt('[data-testid="qs-date-note"]')).includes("Feb 5"), "Quick search shows the formatted trip date range");
+await v3.locator('[data-testid="qs-submit"]').click();
+await v3.waitForTimeout(450);
+check((await v3.locator('[data-testid="qs-panel"]').count()) === 0, "Search trips closes the quick-search panel");
+check((await v3Txt('[data-testid="hero-title"]')) === "Cebu & Mactan", "Quick search applies region Cebu to the page");
+check(await v3.locator('[data-testid="panel-overview"]').isVisible(), "Search trips lands on the trip cards (Overview)");
+v3st = await v3ls();
+check(
+  v3st && v3st.region === "cebu" && v3st.golfers === 5 && v3st.startDate === "2027-02-05",
+  "Quick search updates persisted region / date / golfers"
+);
+
+// Reset back to the default planning state via the same quick-search controls
+await v3.locator('[data-testid="qs-toggle"]').click();
+await v3.locator('[data-testid="qs-region-tagaytay"]').click();
+await v3.locator('[data-testid="qs-date"]').fill("");
+await v3.locator('[data-testid="qs-golfers-minus"]').click();
+await v3.locator('[data-testid="qs-submit"]').click();
+await v3.waitForTimeout(450);
+check((await v3Txt('[data-testid="hero-title"]')) === "Tagaytay & Manila", "Quick search resets back to Tagaytay");
+
+// Book Now selects the region and opens the booking quote
+await v3.locator('[data-testid="hub-book-clark"]').click();
+await v3.locator('[data-testid="panel-quote"]').waitFor({ state: "visible" });
+check((await v3Txt('[data-testid="hero-title"]')) === "Clark & Angeles", "Book Now selects that card's region");
+check(await v3.locator('[data-testid="panel-quote"]').isVisible(), "Book Now opens the booking quote tab");
+check(
+  await v3.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow on the quote after Book Now"
+);
+await v3.locator('[data-testid="bottomnav-overview"]').click();
+await v3.locator('[data-testid="panel-overview"]').waitFor({ state: "visible" });
+await v3.waitForTimeout(350);
+await v3.locator('[data-testid="region-tab-tagaytay"]').click();
+await v3.waitForTimeout(350);
+await v3.evaluate(() => {
+  document.documentElement.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+});
+await v3.waitForTimeout(250);
+check(
+  (await v3Txt('[data-testid="hero-title"]')) === "Tagaytay & Manila" &&
+    (await v3.locator('[data-testid="region-tab-tagaytay"]').getAttribute("aria-pressed")) === "true",
+  "Region pill switch back to Tagaytay restores the default view"
+);
+
+// Active bottom-nav tab uses leaf green
+await v3.locator('[data-testid="bottomnav-courses"]').click();
+await v3.waitForTimeout(350);
+const activeTabStyle = await v3.locator('[data-testid="bottomnav-courses"]').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return { color: cs.color, bg: cs.backgroundColor };
+});
+check(activeTabStyle.color === "rgb(22, 163, 74)", `Bottom-nav active icon/label is leaf green (${activeTabStyle.color})`);
+check(activeTabStyle.bg === "rgba(0, 0, 0, 0)", "Bottom-nav active tab has a clean, unboxed label");
+check(
+  (await v3.locator('[data-testid="bottom-nav"] > button').count()) === 6,
+  "Bottom nav keeps all 6 app tabs"
+);
+await v3.locator('[data-testid="bottomnav-overview"]').click();
+await v3.waitForTimeout(350);
+
+// Contrast audit for the key Clean Modern text / surface pairs
+const contrastPairs = await v3.evaluate(() => {
+  const parse = (c) => c.match(/[\d.]+/g).map(Number).slice(0, 3);
+  const lum = (rgb) => {
+    const [r, g, b] = rgb.map((v) => {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const l1 = lum(parse(a));
+    const l2 = lum(parse(b));
+    const hi = Math.max(l1, l2);
+    const lo = Math.min(l1, l2);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  };
+  const effBg = (el) => {
+    let n = el;
+    while (n) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") return bg;
+      n = n.parentElement;
+    }
+    return "rgb(255, 255, 255)";
+  };
+  const out = [];
+  const add = (name, sel, min, ownBg) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    out.push({ name, ratio: ratio(cs.color, ownBg ? cs.backgroundColor : effBg(el)), min });
+  };
+  add("hero title on white", '[data-testid="hero-title"]', 4.5);
+  add("muted subtitle on white", '[data-testid="hero-sub"]', 4.5);
+  add("card title on white", '[data-testid="hub-title-tagaytay"]', 4.5);
+  add("green price (large bold)", '[data-testid="hub-from-tagaytay"]', 3);
+  add("Book Now button", '[data-testid="hub-book-tagaytay"]', 4.5, true);
+  add("active region pill", '[data-testid="region-tab-tagaytay"]', 4.5, true);
+  return out;
+});
+for (const p of contrastPairs) {
+  check(p.ratio >= p.min, `Contrast ${p.min}:1 ✓ ${p.name} (${p.ratio}:1)`);
+}
+
+// --- Final Clean Modern v3 screenshots ---
+await v3.evaluate(() => {
+  document.documentElement.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+});
+await v3.waitForTimeout(300);
+await v3.screenshot({ path: path.join(SHOTS, "ph-golf-v3-home-en.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-v3-home-en.png"));
+
+await v3.locator('[data-testid="lang-ko"]').click();
+await v3.waitForTimeout(500);
+await v3.evaluate(() => window.scrollTo(0, 0));
+await v3.waitForTimeout(250);
+check(
+  (await v3Txt('[data-testid="qs-toggle"]')).includes("어디로 갈까요? · 날짜 · 인원"),
+  "Quick search placeholder is localized in 한국어"
+);
+check((await v3Txt('[data-testid="topbar"]')).includes("2026 필리핀 골프 가이드"), "Top bar tagline is localized in 한국어");
+await v3.screenshot({ path: path.join(SHOTS, "ph-golf-v3-home-kr.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-v3-home-kr.png"));
+
+await v3.locator('[data-testid="lang-en"]').click();
+await v3.waitForTimeout(350);
+await v3.locator('[data-testid="bottomnav-courses"]').click();
+await v3.locator('[data-testid="panel-courses"]').waitFor({ state: "visible" });
+await v3.waitForTimeout(500);
+await v3.evaluate(() => window.scrollTo(0, 0));
+await v3.waitForTimeout(250);
+await v3.screenshot({ path: path.join(SHOTS, "ph-golf-v3-courses.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-v3-courses.png"));
+check(v3Errors.length === 0, `No console/page errors in redesign pass (${v3Errors.length})${v3Errors.length ? " :: " + v3Errors.join(" | ") : ""}`);
+await v3ctx.close();
+
+// Fresh desktop context for the 1280×800 Clean Modern screenshot
+const v3dctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
+const v3d = await v3dctx.newPage();
+const v3dErrors = [];
+v3d.on("console", (m) => {
+  if (m.type() === "error") v3dErrors.push(m.text());
+});
+v3d.on("pageerror", (e) => v3dErrors.push("PAGEERROR " + e.message));
+await v3d.goto(BASE + "/", { waitUntil: "networkidle" });
+await v3d.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
+await v3d.waitForTimeout(600);
+check(
+  await v3d.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow at 1280px (v3 desktop)"
+);
+check(
+  (await v3d.locator('[data-testid="hub-card-tagaytay"]').evaluate((el) => Math.round(el.getBoundingClientRect().width))) >= 300,
+  "Desktop trip cards are large photo cards (≥300px wide)"
+);
+await v3d.screenshot({ path: path.join(SHOTS, "ph-golf-v3-desktop.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-v3-desktop.png"));
+check(v3dErrors.length === 0, `No console/page errors on v3 desktop (${v3dErrors.length})${v3dErrors.length ? " :: " + v3dErrors.join(" | ") : ""}`);
+await v3dctx.close();
 
 /* -------------------------------------------------------------------------- */
 section("11 · Console / network health");

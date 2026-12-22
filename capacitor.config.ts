@@ -14,9 +14,9 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: "https",
   },
-  backgroundColor: "#123B2A",
+  backgroundColor: "#FFFFFF",
   android: {
-    backgroundColor: "#123B2A",
+    backgroundColor: "#FFFFFF",
     allowMixedContent: false,
   },
 };
