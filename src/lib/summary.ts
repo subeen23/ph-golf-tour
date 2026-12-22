@@ -151,3 +151,50 @@ export function snapshotCourseNames(s: PlanSnapshot): string[] {
   const region = REGIONS[s.region];
   return resolveCourses(region, s.selectedCourses[s.region] ?? []).map((c) => c.name.en);
 }
+
+export interface InquiryContact {
+  name: string;
+  contact: string;
+  replyLang: Lang;
+  note: string;
+}
+
+/**
+ * Builds the pre-filled Direct Inquiry subject + body: the sender's contact
+ * block followed by the full trip summary / cost breakdown in EN or 한국어.
+ */
+export function buildInquiryMessage(
+  lang: Lang,
+  s: PlanSnapshot,
+  info: InquiryContact,
+  ref?: string
+): { subject: string; body: string } {
+  const ko = lang === "ko";
+  const region = REGIONS[s.region];
+  const start = parseIsoDate(s.startDate);
+  const trip = start
+    ? formatDateRange(start, s.nights, lang)
+    : ko
+      ? "날짜 협의 가능"
+      : "dates flexible";
+
+  const header: string[] = [];
+  header.push(ko ? "PH GOLF TOUR — 직접 문의" : "PH GOLF TOUR — DIRECT INQUIRY");
+  if (ref) header.push(ko ? `문의 번호: ${ref}` : `Ref: ${ref}`);
+  header.push(ko ? `이름: ${info.name.trim() || "-"}` : `Name: ${info.name.trim() || "-"}`);
+  header.push(ko ? `연락처: ${info.contact.trim() || "-"}` : `Contact: ${info.contact.trim() || "-"}`);
+  header.push(
+    ko
+      ? `희망 회신 언어: ${info.replyLang === "ko" ? "한국어" : "English"}`
+      : `Preferred reply language: ${info.replyLang === "ko" ? "한국어" : "English"}`
+  );
+  if (info.note.trim()) {
+    header.push(ko ? `문의 메모: ${info.note.trim()}` : `Inquiry note: ${info.note.trim()}`);
+  }
+  header.push("");
+
+  const subject = ko
+    ? `PH Golf Tour 문의 — ${region.title.ko} · ${trip} · ${s.golfers}명`
+    : `PH Golf Tour inquiry — ${region.title.en} · ${trip} · ${s.golfers} golfer(s)`;
+  return { subject, body: [...header, buildSummary(lang, s)].join("\n") };
+}

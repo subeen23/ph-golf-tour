@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlertTriangle,
   Bookmark,
@@ -7,9 +8,11 @@ import {
   Check,
   CircleCheck,
   Copy,
+  CreditCard,
   Flag,
   Hotel as HotelIcon,
   Map,
+  MessageCircle,
   Plane,
   RotateCcw,
   Save,
@@ -35,7 +38,18 @@ import {
   type Estimate,
 } from "@/lib/estimate";
 import { t } from "@/lib/i18n";
-import type { AppState, Currency, Lang, SavedPlan } from "@/lib/types";
+import type {
+  AppState,
+  Currency,
+  InquiryChannel,
+  InquiryDraft,
+  Lang,
+  PaymentRecord,
+  SavedPlan,
+} from "@/lib/types";
+import BookingsPanel from "./BookingsPanel";
+import InquiryPanel from "./InquiryPanel";
+import PaymentModal from "./PaymentModal";
 import { Stepper } from "./ui";
 
 interface Props {
@@ -55,6 +69,11 @@ interface Props {
   onCopySaved: (plan: SavedPlan) => void;
   onLoadPlan: (plan: SavedPlan) => void;
   onDeletePlan: (id: string) => void;
+  onInquiryDraft: (patch: Partial<InquiryDraft>) => void;
+  onCreateInquiry: (input: { channel: InquiryChannel; draft: InquiryDraft }) => string;
+  onDeleteInquiry: (id: string) => void;
+  onCreatePayment: (input: Omit<PaymentRecord, "id" | "createdAt">) => PaymentRecord;
+  onDeletePayment: (id: string) => void;
 }
 
 const CURRENCIES: { id: Currency; label: string }[] = [
@@ -80,7 +99,13 @@ export default function QuotePanel({
   onCopySaved,
   onLoadPlan,
   onDeletePlan,
+  onInquiryDraft,
+  onCreateInquiry,
+  onDeleteInquiry,
+  onCreatePayment,
+  onDeletePayment,
 }: Props) {
+  const [paymentOpen, setPaymentOpen] = useState(false);
   const region = REGIONS[state.region];
   const currency = state.currency;
   const fmt = (usd: number) => formatMoney(usd, currency);
@@ -365,7 +390,7 @@ export default function QuotePanel({
             </li>
           </ul>
 
-          <div className="total-box mt-3">
+          <div className="total-box mt-3" data-testid="qt-total-box">
             <div className="text-[12px] opacity-85">{t(lang, "qt_total_per")}</div>
             <div
               className="font-mono text-[28px] font-extrabold leading-tight tabular-nums"
@@ -379,6 +404,31 @@ export default function QuotePanel({
                 {fmt(est.groupUsd)}
               </strong>
             </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                className="btn-primary w-full"
+                onClick={() => setPaymentOpen(true)}
+                data-testid="qt-pay-cta"
+              >
+                <CreditCard size={16} strokeWidth={2.4} />
+                {t(lang, "qt_pay_cta")}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary w-full"
+                onClick={() => {
+                  const el = document.getElementById("direct-inquiry");
+                  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                data-testid="qt-inquiry-cta"
+              >
+                <MessageCircle size={16} strokeWidth={2.4} />
+                {t(lang, "qt_inquiry_cta")}
+              </button>
+            </div>
+            <div className="mt-1.5 text-[11px] opacity-80">{t(lang, "qt_pay_note")}</div>
           </div>
 
           {start && (
@@ -469,6 +519,14 @@ export default function QuotePanel({
           </div>
         </div>
       </div>
+
+      {/* ---------- Direct inquiry ---------- */}
+      <InquiryPanel
+        lang={lang}
+        state={state}
+        onDraft={onInquiryDraft}
+        onCreateInquiry={onCreateInquiry}
+      />
 
       {/* ---------- Saved plans ---------- */}
       <div className="card" data-testid="saved-plans">
@@ -594,6 +652,24 @@ export default function QuotePanel({
           </ul>
         )}
       </div>
+
+      {/* ---------- Bookings / Payments (Demo) ---------- */}
+      <BookingsPanel
+        lang={lang}
+        payments={state.payments}
+        inquiries={state.inquiries}
+        onDeletePayment={onDeletePayment}
+        onDeleteInquiry={onDeleteInquiry}
+      />
+
+      <PaymentModal
+        lang={lang}
+        state={state}
+        est={est}
+        open={paymentOpen}
+        onClose={() => setPaymentOpen(false)}
+        onCreatePayment={onCreatePayment}
+      />
     </section>
   );
 }

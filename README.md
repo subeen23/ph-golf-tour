@@ -18,8 +18,26 @@ A standalone, installable Philippines golf-tour planner for **Clark / Angeles**,
 - **Food & Night** — curated restaurants, rooftop bars and nightlife spots per region with bookmarking; bookmarked picks flow into the inquiry summary.
 - **Quote & Trip Estimator** — live per-golfer breakdown: flights, green fees & caddie per selected course, hotel (nights × room ÷ 2), private van transfers, and an adjustable dining & nightlife allowance. Converted live across **USD / KRW / PHP** (≈ $1 = ₩1,420 = ₱58).
 - **Save & Share** — **Copy Inquiry Summary** produces a ready-to-send text for a travel agent or golf club in **English or 한국어**; **Save Trip Plan** stores a snapshot on-device with a local demo reference (`PGT-YYYYMMDD-XXXX`); saved plans can be copied, loaded back into the planner, or deleted. All clearly labelled as a local demo — nothing is sent and no booking is made.
+- **Direct Inquiry** — a form inside the Quote tab (Name, Contact, Preferred reply language EN/한국어, optional note) with one-tap **Email** (`mailto:` pre-filled subject + full trip summary), **KakaoTalk Open Chat** (copies the summary and opens the link), **WhatsApp** (`https://wa.me/...?text=...`), **Messenger** (copies + opens), and **Save Inquiry Request (Demo)** which records a local `INQ-YYYYMMDD-XXXX` reference. A subtle badge marks the contact links as placeholders until the owner edits `src/lib/contact.ts` or sets Vercel env vars.
+- **Deposit & Full Payment Checkout (Sandbox / Test mode)** — reachable from the Quote total box (**Pay Deposit / Book**): **20% Booking Deposit** (default, `NEXT_PUBLIC_DEPOSIT_PERCENT`) or **100% Full Estimate**, **3 currencies × 10 methods** — KRW ₩ via PortOne V2 (Card, KakaoPay, Naver Pay, Toss Pay), PHP ₱ via PayMongo/Xendit (GCash, Maya, QR Ph), USD $ via Stripe/PayPal (International card, PayPal, Apple/Google Pay). Shows an FX snapshot ($1 = ₩1,420 = ₱58), a clear **SANDBOX / TEST MODE — no real charge** banner, a simulated processing state and a `PAY-YYYYMMDD-XXXX` receipt saved locally; receipts and inquiry requests persist in the **Bookings / Payments (Demo)** card.
 - **Polish** — country-club yardage-book theme (`#123B2A` fairway emerald, `#F5F1E6` sand linen, `#B88E38` brass), system dark mode, mobile-first (390×844) + desktop layouts, EN/한국어 toggle persisted in `localStorage`, and full state persistence (region, golfers, nights, start date, tee-off, courses, hotel, bookmarks, currency, dining budget, note, inquiry language, saved plans).
 - **PWA & APK** — Pillow-generated emerald/brass app icons (192/512/1024, maskable 192/512, apple-touch-icon 180), `public/manifest.json`, Apple web-app metadata, `capacitor.config.ts` (`com.phgolftour.app`), and a GitHub Actions workflow template for debug APK builds.
+
+### Contact links, deposit % and live payment keys (owner)
+
+All owner-editable settings live in **one file: `src/lib/contact.ts`** — or set the matching `NEXT_PUBLIC_*` environment variables (Vercel → Project → Settings → Environment Variables, or `.env.local`). The environment variable wins. See **`.env.example`** for the full annotated list.
+
+| Variable | Default placeholder | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_INQUIRY_EMAIL` | `hello@your-domain.example` | Inquiry inbox used by the **Email** button (`mailto:`) |
+| `NEXT_PUBLIC_KAKAO_URL` | `https://open.kakao.com/o/REPLACE_ME` | KakaoTalk Open Chat link |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `639000000000` | WhatsApp number, international digits only (`wa.me/<number>`) |
+| `NEXT_PUBLIC_MESSENGER_URL` | `https://m.me/REPLACE_ME` | Facebook Messenger link |
+| `NEXT_PUBLIC_DEPOSIT_PERCENT` | `20` | Booking deposit % shown in the checkout modal |
+
+> **Never commit real personal email addresses or phone numbers to this public repo** — put real contact links in Vercel environment variables (or edit `src/lib/contact.ts` locally before deploying your own copy). While any placeholder is still in use, the Direct Inquiry panel shows a “Demo contact info” badge.
+
+**Live payment gateways later**: the app ships with the static export (no `/api` routes) so checkout completes in **Sandbox / Test mode** and receipts are stored only in `localStorage`. `src/lib/payments.ts` already contains the provider/method model (PortOne V2 for KRW, PayMongo/Xendit for PHP, Stripe/PayPal for USD) plus a `verifyWithProvider()` live-adapter skeleton and the `NEXT_PUBLIC_*` / secret env placeholders listed in `.env.example`. To go live: get merchant KYB approval, set the env keys in Vercel, add server routes (e.g. `/api/payments/create` + `/api/payments/complete`) that call `verifyWithProvider()` and re-check the amount/currency server-side, then flip `LIVE_CHECKOUT_ENABLED`.
 
 ### Data & estimates (important)
 
@@ -49,6 +67,7 @@ Optional: regenerate icons with `python3 scripts/generate_assets.py` (requires P
 
 ```
 ph-golf-tour-web/
+├── .env.example                 # contact links, deposit %, live PG key placeholders
 ├── capacitor.config.ts          # appId com.phgolftour.app · appName PH Golf Tour · webDir out
 ├── next.config.js               # NEXT_EXPORT=1 → output: 'export', trailingSlash
 ├── docs/
@@ -66,9 +85,9 @@ ph-golf-tour-web/
 │   └── generate_assets.py       # procedural Pillow icon generator
 ├── src/
 │   ├── app/                     # layout.tsx (metadata/viewport), page.tsx, globals.css, icon.png
-│   ├── components/              # App, nav, Overview/Itinerary/Courses/Stay/Food/Quote panels, EstimatorCard, ui
-│   └── lib/                     # data.ts (bilingual content), i18n.ts, estimate.ts, summary.ts, storage.ts, clipboard.ts, types.ts
-└── tests/e2e.mjs                # Playwright verification (282 checks, EN + KO, mobile + desktop + dark)
+│   ├── components/              # App, nav, Overview/Itinerary/Courses/Stay/Food/Quote panels, QuotePanel (Direct Inquiry + Bookings / Payments), InquiryPanel, PaymentModal, BookingsPanel, EstimatorCard, ui
+│   └── lib/                     # data.ts (bilingual content), contact.ts, payments.ts, i18n.ts, estimate.ts, summary.ts, storage.ts, clipboard.ts, types.ts
+└── tests/e2e.mjs                # Playwright verification (403 checks, EN + KO, mobile + desktop + dark)
 ```
 
 ### Verification
@@ -76,14 +95,14 @@ ph-golf-tour-web/
 - `npx tsc --noEmit` — clean.
 - `npm run build` — production build succeeds (static-prerendered page).
 - `npm run build:static` — exports `out/` and verifies `index.html`, `404.html`, `manifest.json`, all icons and the three course photos.
-- `tests/e2e.mjs` — Playwright run against the built `out/` at 390×844 (mobile), 1280×800 (desktop) and dark mode: no console errors / broken images, EN↔한국어 toggle with bilingual checks on every screen, region switching, course/tee selection, closed-day warnings, hotel picker, bookmarks, USD/KRW/PHP conversion, Korean summary, copy/save/load/delete flows, localStorage persistence and PWA asset checks.
-- Preview screenshots are saved under `/workspace/downloads/ph-golf-preview-*.png`.
+- `tests/e2e.mjs` — Playwright run against the built `out/` at 390×844 (mobile), 1280×800 (desktop) and dark mode: no console errors / broken images, EN↔한국어 toggle with bilingual checks on every screen, region switching, course/tee selection, closed-day warnings, hotel picker, bookmarks, USD/KRW/PHP conversion, Korean summary, copy/save/load/delete flows, Direct Inquiry (pre-filled mailto/WhatsApp links, Kakao/Messenger copy + placeholder open, demo `INQ-` reference), Payment Modal (deposit/full toggle, 3 currencies / 10 methods, sandbox payment → `PAY-` receipt, persistence after reload), localStorage persistence and PWA asset checks.
+- Preview screenshots are saved under `/workspace/downloads/ph-golf-*.png` — including `ph-golf-inquiry-preview.png` and `ph-golf-payment-preview.png` (plus `-ko` versions).
 
 ### Android APK & iOS PWA
 
 - See [`docs/install-guide.md`](./docs/install-guide.md) for the full **English + 한국어** guide.
 - **APK**: push this folder to a new GitHub repo, then paste [`docs/build-apk.yml.example`](./docs/build-apk.yml.example) into `.github/workflows/build-apk.yml` in the GitHub web UI (the GitHub App token cannot push workflow files). The workflow uploads the artifact `ph-golf-tour-debug-apk`; run it from the Actions tab. This sandbox has no JDK/Android SDK, so the APK itself was not built here.
-- **iOS PWA**: deploy to Vercel, open the URL in iPhone Safari → Share → Add to Home Screen.
+- **iOS PWA**: deploy to Vercel, open the URL in iPhone Safari → Share → Add to Home Screen. Optional contact/deposit settings are Vercel environment variables (see above); with none set the app runs with placeholder contact links and sandbox checkout.
 - **Open items**: confirm live flights, hotel rates, tee-off times and club approvals for real dates; a public APK needs the GitHub push + Actions run above.
 
 ---
@@ -100,8 +119,26 @@ ph-golf-tour-web/
 - **맛집 · 밤문화** — 지역별 레스토랑·루프탑·나이트라이프를 저장(북마크)할 수 있고, 저장한 곳은 문의 요약에 자동으로 담깁니다.
 - **견적 & 예상 계산** — 항공, 선택한 골프장별 그린피·캐디, 호텔(숙박 × 객실료 ÷ 2), 전용 밴 이동, 조정 가능한 식사·나이트라이프 예산까지 1인 기준으로 실시간 계산하며 **USD / KRW / PHP**로 즉시 변환합니다(약 $1 = ₩1,420 = ₱58).
 - **저장 & 공유** — **문의 요약 복사**로 여행사·골프장에 바로 보낼 문의서를 **English 또는 한국어**로 복사하고, **여행 계획 저장**으로 로컬 데모 번호(`PGT-YYYYMMDD-XXXX`)와 함께 기기에 스냅샷을 보관합니다. 저장한 계획은 복사·불러오기·삭제가 가능하며, 모두 로컬 데모임을 명확히 표시합니다(어디에도 전송·예약되지 않음).
+- **직접 문의** — 견적 탭 안의 문의 폼(이름, 연락처, 희망 회신 언어 EN/한국어, 추가 메모)에서 한 번에 **이메일**(미리 채워진 제목·전체 여행 요약 `mailto:`), **카카오톡 오픈채팅**(요약 복사 후 링크 열기), **왓츠앱**(`https://wa.me/...?text=...`), **메신저**(복사 후 열기)로 보내고, **문의 요청 저장 (데모)**으로 로컬 `INQ-YYYYMMDD-XXXX` 번호를 기록합니다. 실제 연락처를 입력하기 전까지 데모 연락처 배지가 표시됩니다.
+- **예약금 · 전액 결제 (샌드박스 / 테스트 모드)** — 견적 탭 합계 박스의 **예약금 결제** 버튼으로 열립니다: **20% 예약금**(기본, `NEXT_PUBLIC_DEPOSIT_PERCENT`) 또는 **100% 전액 결제**, **3개 통화 × 10개 결제 수단** — KRW ₩ PortOne V2(신용/체크카드, 카카오페이, 네이버페이, 토스페이), PHP ₱ PayMongo/Xendit(GCash, Maya, QR Ph), USD $ Stripe/PayPal(해외 카드, PayPal, Apple/Google Pay). 환율 스냅샷($1 = ₩1,420 = ₱58), **샌드박스 · 테스트 모드 — 실제 청구 없음** 배너, 처리 중 상태, 로컬에 저장되는 `PAY-YYYYMMDD-XXXX` 영수증을 보여주며, 영수증과 문의 요청은 **예약 · 결제 내역 (데모)** 카드에 유지됩니다.
 - **디자인** — 컨트리클럽 야디지북 테마(페어웨이 에메랄드 `#123B2A`, 샌드 리넨 `#F5F1E6`, 브라스 `#B88E38`), 시스템 다크 모드, 모바일 우선(390×844)·데스크톱 레이아웃, `localStorage`에 유지되는 EN/한국어 토글과 전체 상태(지역, 인원, 숙박, 시작일, 티오프, 골프장, 호텔, 저장한 맛집, 통화, 식사 예산, 메모, 문의서 언어, 저장한 계획).
 - **PWA & APK** — Pillow로 생성한 에메랄드/브라스 아이콘(192/512/1024, 마스커블 192/512, apple-touch-icon 180), `public/manifest.json`, Apple 웹앱 메타데이터, `capacitor.config.ts`(`com.phgolftour.app`), GitHub Actions 디버그 APK 워크플로 템플릿.
+
+### 연락처 · 예약금 비율 · 실제 결제 키 설정 (관리자)
+
+관리자가 바꿀 설정은 **`src/lib/contact.ts` 한 파일**에 모여 있으며, 같은 이름의 `NEXT_PUBLIC_*` 환경변수(Vercel → Project → Settings → Environment Variables 또는 `.env.local`)로도 지정할 수 있습니다(환경변수가 우선). 전체 목록은 **`.env.example`** 참고.
+
+| 환경변수 | 기본 플레이스홀더 | 용도 |
+|---|---|---|
+| `NEXT_PUBLIC_INQUIRY_EMAIL` | `hello@your-domain.example` | **이메일** 버튼의 문의 수신함(`mailto:`) |
+| `NEXT_PUBLIC_KAKAO_URL` | `https://open.kakao.com/o/REPLACE_ME` | 카카오톡 오픈채팅 링크 |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | `639000000000` | 왓츠앱 번호(국가번호 포함 숫자만, `wa.me/<number>`) |
+| `NEXT_PUBLIC_MESSENGER_URL` | `https://m.me/REPLACE_ME` | 페이스북 메신저 링크 |
+| `NEXT_PUBLIC_DEPOSIT_PERCENT` | `20` | 결제 모달의 예약금 비율(%) |
+
+> **이 공개 저장소에 실제 개인 이메일·전화번호를 절대 커밋하지 마세요** — 실제 연락처는 Vercel 환경변수로 넣거나, 본인 배포용으로 복사한 뒤 `src/lib/contact.ts`에서만 바꾸세요. 플레이스홀더가 남아 있는 동안 직접 문의 패널에 “데모 연락처” 배지가 표시됩니다.
+
+**나중에 실제 결제 게이트웨이 연결**: 현재 빌드는 정적 export(`/api` 라우트 없음)라 결제가 **샌드박스 / 테스트 모드**로 완료되고 영수증은 `localStorage`에만 저장됩니다. `src/lib/payments.ts`에 통화·수단 모델(PortOne V2, PayMongo/Xendit, Stripe/PayPal)과 `verifyWithProvider()` 실서버 어댑터 뼈대, `.env.example`의 공개/비밀 키 플레이스홀더가 준비되어 있습니다. 실결제 전환 순서: 가맹점 KYB 승인 → Vercel 환경변수에 키 등록 → 서버 라우트(`/api/payments/create`, `/api/payments/complete` 등)에서 `verifyWithProvider()` 호출 및 금액·통화 서버 검증 → `LIVE_CHECKOUT_ENABLED` 활성화.
 
 ### 데이터와 견적 기준 (중요)
 
@@ -132,12 +169,12 @@ npm run build:static  # NEXT_EXPORT=1 → Capacitor/정적 호스팅용 out/ 생
 - `npx tsc --noEmit` 통과.
 - `npm run build` 프로덕션 빌드 성공.
 - `npm run build:static` → `out/` 생성 후 `index.html`, `404.html`, `manifest.json`, 아이콘, 골프장 사진 3장까지 자동 확인.
-- `tests/e2e.mjs` — 빌드된 `out/`을 대상으로 모바일 390×844, 데스크톱 1280×800, 다크 모드에서 Playwright 검증: 콘솔 오류·깨진 이미지 없음, 모든 화면의 EN↔한국어 전환, 지역 전환, 골프장·티오프 선택, 휴장일 경고, 호텔 선택, 북마크, USD/KRW/PHP 변환, 한국어 문의 요약, 복사·저장·불러오기·삭제, localStorage 유지, PWA 에셋 확인.
-- 미리보기 스크린샷은 `/workspace/downloads/ph-golf-preview-*.png`에 저장됩니다.
+- `tests/e2e.mjs` — 빌드된 `out/`을 대상으로 모바일 390×844, 데스크톱 1280×800, 다크 모드에서 Playwright 검증: 콘솔 오류·깨진 이미지 없음, 모든 화면의 EN↔한국어 전환, 지역 전환, 골프장·티오프 선택, 휴장일 경고, 호텔 선택, 북마크, USD/KRW/PHP 변환, 한국어 문의 요약, 복사·저장·불러오기·삭제, 직접 문의(미리 채워진 mailto/왓츠앱 링크, 카카오/메신저 복사+임시 링크 열기, 데모 `INQ-` 번호), 결제 모달(예약금/전액 전환, 3개 통화 10개 수단, 샌드박스 결제 → `PAY-` 영수증, 새로고침 후 유지), localStorage 유지, PWA 에셋 확인.
+- 미리보기 스크린샷은 `/workspace/downloads/ph-golf-*.png`에 저장됩니다 — `ph-golf-inquiry-preview.png`, `ph-golf-payment-preview.png` 및 `-ko` 버전 포함.
 
 ### Android APK · iOS PWA
 
 - 전체 **English + 한국어** 안내는 [`docs/install-guide.md`](./docs/install-guide.md)를 참고하세요.
 - **APK**: 이 폴더를 새 GitHub 저장소에 push한 뒤, GitHub 웹 화면에서 [`docs/build-apk.yml.example`](./docs/build-apk.yml.example)을 `.github/workflows/build-apk.yml`로 붙여넣습니다(GitHub 앱 토큰은 워크플로 파일을 push할 수 없음). Actions 탭에서 실행하면 `ph-golf-tour-debug-apk` 아티팩트로 APK가 업로드됩니다. 이 샌드박스에는 JDK/Android SDK가 없어 APK 자체는 여기서 빌드하지 않았습니다.
-- **iOS PWA**: Vercel에 배포 후 iPhone Safari에서 열고 공유 → 홈 화면에 추가.
+- **iOS PWA**: Vercel에 배포 후 iPhone Safari에서 열고 공유 → 홈 화면에 추가. 연락처·예약금 설정은 선택 사항인 Vercel 환경변수(위 참고)이며, 설정하지 않으면 플레이스홀더 연락처와 샌드박스 결제로 동작합니다.
 - **남은 작업**: 실제 날짜 기준 항공·호텔·티오프·골프장 승인 확인, 공개 APK는 위 GitHub push + Actions 실행이 필요합니다.

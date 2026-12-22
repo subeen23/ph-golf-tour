@@ -64,6 +64,15 @@ chmod +x gradlew
 
 Result: `android/app/build/outputs/apk/debug/app-debug.apk`
 
+#### Optional — your contact links & deposit %
+Out of the box the Direct Inquiry buttons point at **placeholders** (`hello@your-domain.example`, `https://open.kakao.com/o/REPLACE_ME`, `https://wa.me/639000000000`, `https://m.me/REPLACE_ME`) and show a small “Demo contact info” badge. To use your real links:
+
+- **Vercel env vars (recommended — keeps private details out of the public repo)**: Project → Settings → Environment Variables → add `NEXT_PUBLIC_INQUIRY_EMAIL`, `NEXT_PUBLIC_KAKAO_URL`, `NEXT_PUBLIC_WHATSAPP_NUMBER` (digits only, country code first), `NEXT_PUBLIC_MESSENGER_URL`, optional `NEXT_PUBLIC_DEPOSIT_PERCENT` (default `20`) → **Redeploy**.
+- **Or edit `src/lib/contact.ts`** directly before building your own copy.
+
+#### Live payment keys later (optional)
+The app ships with **Sandbox / Test mode** checkout — the modal always shows “SANDBOX / TEST MODE — no real charge” and saves receipts only in `localStorage`. `src/lib/payments.ts` already holds the 3-currency / 10-method model (PortOne V2 · KRW, PayMongo/Xendit · PHP, Stripe/PayPal · USD) and a `verifyWithProvider()` live-adapter skeleton. To take real payments: get merchant KYB approval, paste the keys from [`.env.example`](../.env.example) into Vercel env vars, add server routes (`/api/payments/create`, `/api/payments/complete`) that verify amount/currency server-side, then enable `LIVE_CHECKOUT_ENABLED` in `src/lib/payments.ts`.
+
 ---
 
 ### 2. iOS PWA — Safari "Add to Home Screen"
@@ -72,7 +81,7 @@ Result: `android/app/build/outputs/apk/debug/app-debug.apk`
 1. Sign in at https://vercel.com → **Add New… → Project** → select the GitHub repository
 2. Framework Preset: **Next.js** (leave as is) → **Deploy**
 3. When deployment finishes you get `https://<project>.vercel.app`
-   - This is a normal static Next.js build — no environment variables or backend are needed.
+   - This is a normal Next.js build — no server or env vars are required. Optional vars (contact links, deposit %, live PG keys later) are documented above and in `.env.example`.
 
 #### 2) Add to the iPhone home screen
 1. Open the deployed URL in **Safari** on the iPhone. (Chrome and other browsers limit "Add to Home Screen" on iOS.)
@@ -97,6 +106,8 @@ Result: `android/app/build/outputs/apk/debug/app-debug.apk`
 - The selected region, golfers, nights, trip date, tee-off time, courses, hotel, bookmarks, currency, dining budget, note, inquiry language and saved trip plans are persisted in `localStorage` on the device.
 - **Copy Inquiry Summary** copies a ready-to-send text (English or 한국어) for a travel agent or golf club. If the clipboard API is unavailable, the summary stays visible in the preview box for manual selection.
 - **Save Trip Plan** stores a snapshot with a local demo reference (`PGT-YYYYMMDD-XXXX`). This is a demo confirmation only — nothing is sent anywhere and no booking is made.
+- **Direct Inquiry** builds a pre-filled email (`mailto:`) or WhatsApp (`wa.me`) message containing your contact details and the full trip summary; **KakaoTalk Open Chat** and **Messenger** copy the summary first, then try to open the configured link (placeholder links until you set your own). **Save Inquiry Request (Demo)** records a local `INQ-YYYYMMDD-XXXX` reference.
+- **Pay Deposit / Book** opens the sandbox checkout (20% deposit or 100% full estimate across KRW / PHP / USD and 10 methods). No network request is made, no card is charged; a `PAY-YYYYMMDD-XXXX` receipt is stored locally and survives reloads under **Bookings / Payments (Demo)**.
 - **Load** puts a saved snapshot back into the planner; **Delete** removes it from this device.
 
 ---
@@ -147,7 +158,16 @@ GitHub 앱 토큰은 `workflows` 권한이 없어 `.github/workflows/*.yml`을 �
 2. 폰의 **파일 관리자**에서 `app-debug.apk`를 탭
 3. 처음이라면 "출처를 알 수 없는 앱 설치"를 허용하라는 안내가 뜹니다 → **설정에서 허용** → 다시 탭
 4. **설치** → 설치가 끝나면 홈 화면·앱 목록에 **PH Golf Tour** (에메랄드+브라스 골프 깃발 아이콘)가 나타납니다
-5. 앱을 열면 지역 허브, 일정표, 골프장, 호텔, 맛집, USD/KRW/PHP 견적, 저장한 여행 계획, 문의 요약 복사까지 네트워크 없이 모두 동작합니다. 모든 데이터는 기기(`localStorage`)에만 저장됩니다.
+5. 앱을 열면 지역 허브, 일정표, 골프장, 호텔, 맛집, USD/KRW/PHP 견적, 저장한 여행 계획, 문의 요약 복사, 직접 문의, 샌드박스 결제까지 네트워크 없이 모두 동작합니다. 모든 데이터는 기기(`localStorage`)에만 저장됩니다.
+
+#### 선택 — 내 연락처 링크와 예약금 비율
+기본 상태에서는 직접 문의 버튼이 **플레이스홀더**(`hello@your-domain.example`, `https://open.kakao.com/o/REPLACE_ME`, `https://wa.me/639000000000`, `https://m.me/REPLACE_ME`)를 가리키며 “데모 연락처” 배지가 표시됩니다. 실제 링크를 쓰려면:
+
+- **Vercel 환경변수(권장 — 개인정보를 공개 저장소에 남기지 않음)**: Project → Settings → Environment Variables에 `NEXT_PUBLIC_INQUIRY_EMAIL`, `NEXT_PUBLIC_KAKAO_URL`, `NEXT_PUBLIC_WHATSAPP_NUMBER`(숫자만, 국가번호 포함), `NEXT_PUBLIC_MESSENGER_URL`, 선택 `NEXT_PUBLIC_DEPOSIT_PERCENT`(기본 `20`) 입력 → **Redeploy**.
+- 또는 본인 배포용으로 복사한 뒤 **`src/lib/contact.ts`**를 직접 수정.
+
+#### 나중에 실제 결제 키 연결 (선택)
+앱은 **샌드박스 / 테스트 모드**로 출시됩니다 — 결제 모달에 항상 “샌드박스 · 테스트 모드 — 실제 청구 없음” 배너가 표시되고 영수증은 `localStorage`에만 저장됩니다. `src/lib/payments.ts`에 3개 통화·10개 수단 모델(PortOne V2 · KRW, PayMongo/Xendit · PHP, Stripe/PayPal · USD)과 `verifyWithProvider()` 실서버 어댑터 뼈대가 있습니다. 실결제 전환: 가맹점 KYB 승인 → [`.env.example`](../.env.example)의 키를 Vercel 환경변수에 등록 → 금액·통화를 서버에서 검증하는 `/api/payments/create`, `/api/payments/complete` 라우트 추가 → `src/lib/payments.ts`의 `LIVE_CHECKOUT_ENABLED` 활성화.
 
 > ⚠️ `app-debug.apk`는 **디버그 서명** 빌드입니다. 테스트·직접 설치용이며, Google Play에 올리려면 별도의 release keystore 서명과 번들(AAB) 빌드가 필요합니다.
 
@@ -175,7 +195,7 @@ chmod +x gradlew
 1. https://vercel.com 로그인 → **Add New… → Project** → GitHub 저장소 선택
 2. Framework Preset: **Next.js** (그대로 두면 됨) → **Deploy**
 3. 배포가 끝나면 `https://<프로젝트>.vercel.app` 주소가 발급됩니다
-   - 서버나 환경 변수가 필요 없는 정적 Next.js 빌드입니다.
+   - 서버나 필수 환경 변수 없이 동작하는 Next.js 빌드입니다. 선택 환경변수(연락처 링크, 예약금 비율, 추후 실제 PG 키)는 위와 `.env.example`을 참고하세요.
 
 #### 2) iPhone 홈 화면에 추가하기
 1. iPhone의 **Safari**에서 배포 주소를 엽니다. (Chrome 등 다른 브라우저에서는 iOS의 "홈 화면에 추가"가 제한됩니다.)
@@ -200,6 +220,8 @@ chmod +x gradlew
 - 선택한 지역, 인원, 숙박, 여행 시작일, 티오프 시간, 골프장, 호텔, 저장한 맛집, 통화, 식사 예산, 메모, 문의서 언어, 저장한 여행 계획이 모두 기기의 `localStorage`에 보관됩니다.
 - **문의 요약 복사**는 여행사·골프장에 바로 보낼 수 있는 문의서(English 또는 한국어)를 클립보드에 복사합니다. 클립보드 API를 쓸 수 없는 환경에서는 미리보기 상자에서 직접 선택해 복사할 수 있습니다.
 - **여행 계획 저장**은 로컬 데모 번호(`PGT-YYYYMMDD-XXXX`)와 함께 스냅샷을 저장합니다. 어디에도 전송되지 않으며 예약도 진행되지 않습니다.
+- **직접 문의**는 연락처와 전체 여행 요약이 담긴 이메일(`mailto:`)·왓츠앱(`wa.me`) 문의를 미리 채워 만들고, **카카오톡 오픈채팅**·**메신저**는 요약을 먼저 복사한 뒤 설정된 링크(직접 설정하기 전에는 플레이스홀더)를 엽니다. **문의 요청 저장 (데모)**은 로컬 `INQ-YYYYMMDD-XXXX` 번호를 기록합니다.
+- **예약금 결제**는 샌드박스 결제 모달(20% 예약금 또는 100% 전액, KRW / PHP / USD · 10개 수단)을 엽니다. 네트워크 요청이나 실제 카드 청구는 없으며 `PAY-YYYYMMDD-XXXX` 영수증이 기기에 저장되어 새로고침 후에도 **예약 · 결제 내역 (데모)**에 남습니다.
 - **불러오기**는 저장한 스냅샷을 플래너로 되돌리고, **삭제**는 이 기기에서 그 계획을 지웁니다.
 
 ---

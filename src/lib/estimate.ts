@@ -225,6 +225,15 @@ export function findConflicts(
 
 /** Local demo reference, e.g. PGT-20261220-4K7Q. */
 export function makeRef(now: Date = new Date()): string {
+  return makeDatedRef("PGT", now);
+}
+
+/** Local demo inquiry reference, e.g. INQ-20261223-8HTR. */
+export function makeInquiryRef(now: Date = new Date()): string {
+  return makeDatedRef("INQ", now);
+}
+
+function makeDatedRef(prefix: string, now: Date): string {
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
   const d = String(now.getDate()).padStart(2, "0");
@@ -233,5 +242,5 @@ export function makeRef(now: Date = new Date()): string {
   for (let i = 0; i < 4; i++) {
     suffix += alphabet.charAt(Math.floor(Math.random() * alphabet.length));
   }
-  return `PGT-${y}${m}${d}-${suffix}`;
+  return `${prefix}-${y}${m}${d}-${suffix}`;
 }

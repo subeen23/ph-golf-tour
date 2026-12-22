@@ -12,6 +12,67 @@ export interface Localized {
 export type HotelTier = "luxury5" | "comfort4" | "city5" | "resort5";
 export type SpotKind = "dining" | "nightlife";
 
+/* ---------- Inquiry & payments (sandbox) ---------- */
+export type InquiryChannel = "email" | "kakao" | "whatsapp" | "messenger" | "demo";
+export type PaymentProviderId = "portone" | "paymongo" | "xendit" | "stripe" | "paypal";
+export type PaymentMethodId =
+  | "card_kr"
+  | "kakaopay"
+  | "naverpay"
+  | "tosspay"
+  | "gcash"
+  | "maya"
+  | "qrph"
+  | "card_intl"
+  | "paypal"
+  | "apple_google_pay";
+export type PaymentTerm = "deposit" | "full";
+export type PaymentMode = "sandbox" | "live";
+
+export interface InquiryDraft {
+  name: string;
+  contact: string;
+  replyLang: Lang;
+  note: string;
+}
+
+export interface InquiryRecord {
+  id: string;
+  createdAt: string;
+  name: string;
+  contact: string;
+  replyLang: Lang;
+  note: string;
+  channel: InquiryChannel;
+  region: RegionId;
+  golfers: number;
+  nights: number;
+  currency: Currency;
+  summary: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  createdAt: string;
+  region: RegionId;
+  golfers: number;
+  nights: number;
+  currency: Currency;
+  method: PaymentMethodId;
+  provider: PaymentProviderId;
+  term: PaymentTerm;
+  percent: number;
+  /** Charge in the payment currency (major units). */
+  amount: number;
+  /** USD-equivalent of the charge. */
+  amountUsd: number;
+  groupTotalUsd: number;
+  fxKrwPerUsd: number;
+  fxPhpPerUsd: number;
+  mode: PaymentMode;
+  providerTxId: string;
+}
+
 export interface Course {
   id: string;
   feeUsd: number;
@@ -99,4 +160,8 @@ export interface AppState extends PlanSnapshot {
   savedPlans: SavedPlan[];
   /** Set after a save/copy so the UI can confirm the demo action. */
   lastRef: string | null;
+  /** Direct-inquiry form draft + saved demo records (localStorage only). */
+  inquiryDraft: InquiryDraft;
+  inquiries: InquiryRecord[];
+  payments: PaymentRecord[];
 }

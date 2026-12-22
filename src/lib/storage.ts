@@ -10,10 +10,17 @@ import {
   NIGHTS_MIN,
   parseIsoDate,
 } from "./estimate";
+import { PAYMENT_METHOD_MAP } from "./payments";
 import type {
   AppState,
   Currency,
+  InquiryChannel,
+  InquiryDraft,
+  InquiryRecord,
   Lang,
+  PaymentMethodId,
+  PaymentRecord,
+  PaymentTerm,
   PlanSnapshot,
   RegionId,
   SavedPlan,
@@ -23,6 +30,8 @@ import type {
 
 export const STORAGE_KEY = "pgt.v1.state";
 const MAX_SAVED_PLANS = 20;
+const MAX_INQUIRIES = 20;
+const MAX_PAYMENTS = 20;
 
 export function defaultState(): AppState {
   const selectedCourses = {} as Record<RegionId, string[]>;
@@ -50,6 +59,9 @@ export function defaultState(): AppState {
     note: "",
     savedPlans: [],
     lastRef: null,
+    inquiryDraft: { name: "", contact: "", replyLang: "en", note: "" },
+    inquiries: [],
+    payments: [],
   };
 }
 
@@ -156,6 +168,87 @@ function sanitizeSavedPlan(raw: unknown): SavedPlan | null {
   };
 }
 
+function asInquiryChannel(v: unknown): InquiryChannel {
+  return v === "email" || v === "kakao" || v === "whatsapp" || v === "messenger" || v === "demo"
+    ? v
+    : "demo";
+}
+
+function asPaymentMethod(v: unknown): PaymentMethodId | null {
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(PAYMENT_METHOD_MAP, v)
+    ? (v as PaymentMethodId)
+    : null;
+}
+
+function asPaymentTerm(v: unknown): PaymentTerm {
+  return v === "full" ? "full" : "deposit";
+}
+
+function sanitizeInquiryDraft(raw: unknown): InquiryDraft {
+  if (!isRecord(raw)) return { name: "", contact: "", replyLang: "en", note: "" };
+  return {
+    name: typeof raw.name === "string" ? raw.name.slice(0, 80) : "",
+    contact: typeof raw.contact === "string" ? raw.contact.slice(0, 120) : "",
+    replyLang: asLang(raw.replyLang, "en"),
+    note: typeof raw.note === "string" ? raw.note.slice(0, 280) : "",
+  };
+}
+
+function sanitizeInquiryRecord(raw: unknown): InquiryRecord | null {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === "string" && /^INQ-\d{8}-[A-Z0-9]{4}$/.test(raw.id) ? raw.id : "";
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : "";
+  if (!id || !createdAt) return null;
+  return {
+    id,
+    createdAt,
+    name: typeof raw.name === "string" ? raw.name.slice(0, 80) : "",
+    contact: typeof raw.contact === "string" ? raw.contact.slice(0, 120) : "",
+    replyLang: asLang(raw.replyLang, "en"),
+    note: typeof raw.note === "string" ? raw.note.slice(0, 280) : "",
+    channel: asInquiryChannel(raw.channel),
+    region: asRegion(raw.region, "tagaytay"),
+    golfers: Math.round(asNum(raw.golfers, 4, GOLFERS_MIN, GOLFERS_MAX)),
+    nights: Math.round(asNum(raw.nights, 3, NIGHTS_MIN, NIGHTS_MAX)),
+    currency: asCurrency(raw.currency, "USD"),
+    summary: typeof raw.summary === "string" ? raw.summary.slice(0, 6000) : "",
+  };
+}
+
+function sanitizePaymentRecord(raw: unknown): PaymentRecord | null {
+  if (!isRecord(raw)) return null;
+  const id = typeof raw.id === "string" && /^PAY-\d{8}-[A-Z0-9]{4}$/.test(raw.id) ? raw.id : "";
+  const createdAt = typeof raw.createdAt === "string" ? raw.createdAt : "";
+  const method = asPaymentMethod(raw.method);
+  if (!id || !createdAt || !method) return null;
+  const def = PAYMENT_METHOD_MAP[method];
+  const amount = Number(raw.amount);
+  const amountUsd = Number(raw.amountUsd);
+  const groupTotalUsd = Number(raw.groupTotalUsd);
+  if (!Number.isFinite(amount) || !Number.isFinite(amountUsd) || !Number.isFinite(groupTotalUsd)) return null;
+  return {
+    id,
+    createdAt,
+    region: asRegion(raw.region, "tagaytay"),
+    golfers: Math.round(asNum(raw.golfers, 4, GOLFERS_MIN, GOLFERS_MAX)),
+    nights: Math.round(asNum(raw.nights, 3, NIGHTS_MIN, NIGHTS_MAX)),
+    // Currency and provider are always derived from the method definition so a
+    // stored receipt can never disagree with the method that produced it.
+    currency: def.currency,
+    method,
+    provider: def.provider,
+    term: asPaymentTerm(raw.term),
+    percent: Math.round(asNum(raw.percent, 20, 1, 100)),
+    amount,
+    amountUsd,
+    groupTotalUsd,
+    fxKrwPerUsd: asNum(raw.fxKrwPerUsd, 1420, 1, 100000),
+    fxPhpPerUsd: asNum(raw.fxPhpPerUsd, 58, 1, 10000),
+    mode: raw.mode === "live" ? "live" : "sandbox",
+    providerTxId: typeof raw.providerTxId === "string" ? raw.providerTxId.slice(0, 60) : "",
+  };
+}
+
 export function loadState(): AppState {
   const base = defaultState();
   if (typeof window === "undefined") return base;
@@ -175,6 +268,18 @@ export function loadState(): AppState {
         .filter((p): p is SavedPlan => p !== null)
         .slice(0, MAX_SAVED_PLANS)
     : [];
+  const inquiries = Array.isArray(raw.inquiries)
+    ? raw.inquiries
+        .map(sanitizeInquiryRecord)
+        .filter((r): r is InquiryRecord => r !== null)
+        .slice(0, MAX_INQUIRIES)
+    : [];
+  const payments = Array.isArray(raw.payments)
+    ? raw.payments
+        .map(sanitizePaymentRecord)
+        .filter((r): r is PaymentRecord => r !== null)
+        .slice(0, MAX_PAYMENTS)
+    : [];
 
   return {
     ...snap,
@@ -183,6 +288,9 @@ export function loadState(): AppState {
     summaryLang: asLang(raw.summaryLang, base.summaryLang),
     savedPlans,
     lastRef: typeof raw.lastRef === "string" ? raw.lastRef : null,
+    inquiryDraft: sanitizeInquiryDraft(raw.inquiryDraft),
+    inquiries,
+    payments,
   };
 }
 
@@ -192,6 +300,8 @@ export function saveState(state: AppState): void {
     const trimmed: AppState = {
       ...state,
       savedPlans: state.savedPlans.slice(0, MAX_SAVED_PLANS),
+      inquiries: state.inquiries.slice(0, MAX_INQUIRIES),
+      payments: state.payments.slice(0, MAX_PAYMENTS),
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
   } catch {
@@ -200,12 +310,25 @@ export function saveState(state: AppState): void {
 }
 
 export function makeSavedPlan(state: AppState, id: string): SavedPlan {
-  const { lang, tab, summaryLang, savedPlans, lastRef, ...snapshot } = state;
+  const {
+    lang,
+    tab,
+    summaryLang,
+    savedPlans,
+    lastRef,
+    inquiryDraft,
+    inquiries,
+    payments,
+    ...snapshot
+  } = state;
   void lang;
   void tab;
   void summaryLang;
   void savedPlans;
   void lastRef;
+  void inquiryDraft;
+  void inquiries;
+  void payments;
   return {
     ...snapshot,
     id,

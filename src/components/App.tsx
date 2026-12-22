@@ -10,18 +10,24 @@ import {
   DINING_MIN,
   GOLFERS_MAX,
   GOLFERS_MIN,
+  makeInquiryRef,
   makeRef,
   NIGHTS_MAX,
   NIGHTS_MIN,
   resolveCourses,
 } from "@/lib/estimate";
 import { t } from "@/lib/i18n";
+import { makePaymentRef } from "@/lib/payments";
 import { defaultState, loadState, makeSavedPlan, saveState } from "@/lib/storage";
 import { buildSummary } from "@/lib/summary";
 import type {
   AppState,
   Currency,
+  InquiryChannel,
+  InquiryDraft,
+  InquiryRecord,
   Lang,
+  PaymentRecord,
   RegionId,
   SavedPlan,
   TabId,
@@ -185,6 +191,41 @@ export default function App() {
       lastRef: s.lastRef === id ? null : s.lastRef,
     }));
   };
+
+  const handleInquiryDraft = (p: Partial<InquiryDraft>) =>
+    setState((s) => ({ ...s, inquiryDraft: { ...s.inquiryDraft, ...p } }));
+
+  const handleCreateInquiry = ({ channel, draft }: { channel: InquiryChannel; draft: InquiryDraft }): string => {
+    const id = makeInquiryRef();
+    const record: InquiryRecord = {
+      id,
+      createdAt: new Date().toISOString(),
+      name: draft.name.trim().slice(0, 80),
+      contact: draft.contact.trim().slice(0, 120),
+      replyLang: draft.replyLang,
+      note: draft.note.trim().slice(0, 280),
+      channel,
+      region: state.region,
+      golfers: state.golfers,
+      nights: state.nights,
+      currency: state.currency,
+      summary: buildSummary(state.summaryLang, state),
+    };
+    setState((s) => ({ ...s, inquiries: [record, ...s.inquiries].slice(0, 20) }));
+    return id;
+  };
+
+  const handleDeleteInquiry = (id: string) =>
+    setState((s) => ({ ...s, inquiries: s.inquiries.filter((r) => r.id !== id) }));
+
+  const handleCreatePayment = (input: Omit<PaymentRecord, "id" | "createdAt">): PaymentRecord => {
+    const record: PaymentRecord = { ...input, id: makePaymentRef(), createdAt: new Date().toISOString() };
+    setState((s) => ({ ...s, payments: [record, ...s.payments].slice(0, 20) }));
+    return record;
+  };
+
+  const handleDeletePayment = (id: string) =>
+    setState((s) => ({ ...s, payments: s.payments.filter((r) => r.id !== id) }));
 
   const showSidebar = state.tab !== "overview" && state.tab !== "quote";
 
@@ -359,6 +400,11 @@ export default function App() {
                 onCopySaved={handleCopySaved}
                 onLoadPlan={handleLoadPlan}
                 onDeletePlan={handleDeletePlan}
+                onInquiryDraft={handleInquiryDraft}
+                onCreateInquiry={handleCreateInquiry}
+                onDeleteInquiry={handleDeleteInquiry}
+                onCreatePayment={handleCreatePayment}
+                onDeletePayment={handleDeletePayment}
               />
             )}
           </div>

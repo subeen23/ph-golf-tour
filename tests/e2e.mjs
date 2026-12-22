@@ -90,6 +90,11 @@ async function shot(name, fullPage = false) {
   await page.screenshot({ path: p, fullPage });
   console.log("shot:", p);
 }
+async function shotEl(sel, name) {
+  const p = path.join(SHOTS, name);
+  await page.locator(sel).first().screenshot({ path: p });
+  console.log("shot:", p);
+}
 async function waitToastGone() {
   await page
     .waitForFunction(() => !document.querySelector('[data-testid="toast"]'), null, { timeout: 8000 })
@@ -426,6 +431,228 @@ await instantTop();
 await shot("ph-golf-preview-estimator-full.png", true);
 
 /* -------------------------------------------------------------------------- */
+section("07b · Direct inquiry & USD/KRW/PHP sandbox payment checkout (EN)");
+
+// --- Direct Inquiry panel ---
+await scrollToEl('[data-testid="direct-inquiry"]', 8);
+check((await page.locator('[data-testid="direct-inquiry"]').count()) === 1, "Direct Inquiry panel rendered inside Quote");
+check(
+  (await txt('[data-testid="inq-placeholder-badge"]')).includes("Demo contact info"),
+  "Placeholder contact badge shown until real links are configured"
+);
+check(
+  await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow at 390px with the Direct Inquiry panel"
+);
+const mailHref = await page.locator('[data-testid="inq-email"]').getAttribute("href");
+check(
+  mailHref.startsWith("mailto:hello@your-domain.example?subject="),
+  "Email button is a pre-filled mailto link to the placeholder inbox"
+);
+const decodedMail = decodeURIComponent(mailHref);
+check(
+  decodedMail.includes("PH GOLF TOUR — TRIP INQUIRY") && decodedMail.includes("Group total (5 golfers): $5,400"),
+  "Email body carries the full bilingual trip summary"
+);
+const waHref = await page.locator('[data-testid="inq-whatsapp"]').getAttribute("href");
+check(waHref.startsWith("https://wa.me/639000000000?text="), "WhatsApp button links to the placeholder wa.me number");
+check(decodeURIComponent(waHref).includes("Tagaytay & Manila"), "WhatsApp text carries the trip summary");
+check(
+  (await page.locator('[data-testid="inq-kakao"]').count()) === 1 &&
+    (await page.locator('[data-testid="inq-messenger"]').count()) === 1,
+  "KakaoTalk + Messenger inquiry buttons present"
+);
+check((await txt('[data-testid="inq-save"]')).includes("Save Inquiry Request (Demo)"), "Save Inquiry Request (Demo) button present");
+
+// Fill the form
+await page.locator('[data-testid="inq-name"]').fill("Alex Kim");
+await page.locator('[data-testid="inq-contact"]').fill("alex@example.com");
+await page.locator('[data-testid="inq-note"]').fill("MNL T3 pick-up 10:30, 2 caddies");
+await click('[data-testid="inq-lang-ko"]');
+check((await page.locator('[data-testid="inq-lang-ko"]').getAttribute("aria-pressed")) === "true", "Preferred reply language → 한국어");
+const mailHrefFilled = decodeURIComponent(await page.locator('[data-testid="inq-email"]').getAttribute("href"));
+check(
+  mailHrefFilled.includes("Name: Alex Kim") && mailHrefFilled.includes("Contact: alex@example.com"),
+  "mailto body updates live with the typed contact details"
+);
+check(mailHrefFilled.includes("Inquiry note: MNL T3 pick-up 10:30, 2 caddies"), "mailto body includes the inquiry note");
+
+// Kakao / Messenger: stub window.open so no placeholder tab is launched in the test
+await page.evaluate(() => {
+  window.__opened = [];
+  window.open = (u) => {
+    window.__opened.push(String(u));
+    return null;
+  };
+});
+await click('[data-testid="inq-kakao"]');
+await page.waitForTimeout(250);
+check((await txt('[data-testid="inq-status"]')).includes("KakaoTalk Open Chat"), "Kakao click shows copy + open confirmation");
+const clipInquiry = await page.evaluate(() => navigator.clipboard.readText());
+check(
+  clipInquiry.includes("PH GOLF TOUR — DIRECT INQUIRY") &&
+    clipInquiry.includes("Name: Alex Kim") &&
+    clipInquiry.includes("Contact: alex@example.com") &&
+    clipInquiry.includes("Group total (5 golfers): $5,400"),
+  "Kakao click copies the full inquiry summary (contact + trip)"
+);
+let openedUrls = await page.evaluate(() => window.__opened);
+check(openedUrls.some((u) => u.startsWith("https://open.kakao.com/o/REPLACE_ME")), "Kakao opens the placeholder Open Chat URL");
+
+await click('[data-testid="inq-messenger"]');
+await page.waitForTimeout(250);
+check((await txt('[data-testid="inq-status"]')).includes("Messenger"), "Messenger click shows copy + open confirmation");
+openedUrls = await page.evaluate(() => window.__opened);
+check(openedUrls.some((u) => u.startsWith("https://m.me/REPLACE_ME")), "Messenger opens the placeholder m.me URL");
+
+await scrollToEl('[data-testid="direct-inquiry"]', 8);
+await shotEl('[data-testid="direct-inquiry"]', "ph-golf-inquiry-preview.png");
+
+await click('[data-testid="inq-save"]');
+await page.waitForTimeout(300);
+const inqConf = await txt('[data-testid="inq-confirmation"]');
+const inqRef = (inqConf.match(/INQ-\d{8}-[A-Z0-9]{4}/) || [""])[0];
+check(/^INQ-\d{8}-[A-Z0-9]{4}$/.test(inqRef), `Save Inquiry Request records INQ reference (${inqRef})`);
+check(inqConf.includes("saved on this device"), "Inquiry saved confirmation shown");
+check((await page.locator(`[data-testid="inquiry-item-${inqRef}"]`).count()) === 1, "Inquiry listed in Bookings / Payments (Demo)");
+let st = await ls();
+check(
+  st.inquiries.length === 1 &&
+    st.inquiries[0].id === inqRef &&
+    st.inquiries[0].name === "Alex Kim" &&
+    st.inquiries[0].replyLang === "ko" &&
+    st.inquiries[0].channel === "demo",
+  "localStorage stores the inquiry record"
+);
+
+// --- Payment modal ---
+await scrollToEl('[data-testid="qt-breakdown"]', 8);
+check((await txt('[data-testid="qt-pay-cta"]')).includes("Pay Deposit / Book"), "Quote total box shows Pay Deposit / Book CTA");
+check((await txt('[data-testid="qt-inquiry-cta"]')).includes("Direct Inquiry"), "Quote total box shows Direct Inquiry CTA");
+await click('[data-testid="qt-pay-cta"]');
+await waitVisible('[data-testid="payment-modal"]');
+check(
+  (await txt('[data-testid="pay-sandbox-banner"]')).includes("SANDBOX / TEST MODE — no real charge"),
+  "Payment modal shows the SANDBOX / TEST MODE banner"
+);
+check((await page.locator('[data-testid="pay-term-deposit"]').getAttribute("aria-pressed")) === "true", "20% booking deposit is the default term");
+check((await txt('[data-testid="pay-term-deposit"]')).includes("20% Booking Deposit"), "Deposit toggle labelled 20% Booking Deposit");
+check((await txt('[data-testid="pay-term-full"]')).includes("100% Full Estimate"), "Full toggle labelled 100% Full Estimate");
+check((await txt('[data-testid="pay-amount"]')) === "$1,080", "USD 20% deposit of $5,400 group total = $1,080");
+check((await txt('[data-testid="pay-fx"]')).includes("$1 = ₩1,420 = ₱58"), "FX snapshot line shows the planning rates");
+check((await page.locator('[data-testid^="pay-method-"]').count()) === 3, "USD shows 3 methods (intl card, PayPal, Apple/Google Pay)");
+check((await txt('[data-testid="payment-modal"]')).includes("3 methods"), "Method count label shows 3 methods for USD");
+check((await page.locator('[data-testid="pay-method-card_intl"]').getAttribute("aria-pressed")) === "true", "Default USD method = International card");
+
+await click('[data-testid="pay-term-full"]');
+check((await txt('[data-testid="pay-amount"]')) === "$5,400", "100% full estimate = $5,400");
+await click('[data-testid="pay-term-deposit"]');
+check((await txt('[data-testid="pay-amount"]')) === "$1,080", "Back to 20% deposit = $1,080");
+
+await click('[data-testid="pay-currency-KRW"]');
+check((await page.locator('[data-testid^="pay-method-"]').count()) === 4, "KRW shows 4 PortOne V2 methods");
+for (const [id, label] of [
+  ["card_kr", "Credit / debit card"],
+  ["kakaopay", "KakaoPay"],
+  ["naverpay", "Naver Pay"],
+  ["tosspay", "Toss Pay"],
+]) {
+  check(
+    (await page.locator(`[data-testid="pay-method-${id}"]`).count()) === 1 &&
+      (await txt(`[data-testid="pay-method-${id}"]`)).includes(label),
+    `KRW method present: ${label}`
+  );
+}
+check((await txt('[data-testid="pay-amount"]')) === "₩1,533,600", "KRW 20% deposit = ₩1,533,600");
+await click('[data-testid="pay-method-kakaopay"]');
+check((await page.locator('[data-testid="pay-method-kakaopay"]').getAttribute("aria-pressed")) === "true", "KakaoPay selectable");
+
+await click('[data-testid="pay-currency-PHP"]');
+check((await page.locator('[data-testid^="pay-method-"]').count()) === 3, "PHP shows 3 PayMongo / Xendit methods");
+for (const [id, label] of [
+  ["gcash", "GCash"],
+  ["maya", "Maya"],
+  ["qrph", "QR Ph"],
+]) {
+  check(
+    (await page.locator(`[data-testid="pay-method-${id}"]`).count()) === 1 &&
+      (await txt(`[data-testid="pay-method-${id}"]`)).includes(label),
+    `PHP method present: ${label}`
+  );
+}
+check((await txt('[data-testid="pay-amount"]')) === "₱62,640", "PHP 20% deposit = ₱62,640");
+
+// Screenshot the modal in KRW (4 colored PortOne methods)
+await click('[data-testid="pay-currency-KRW"]');
+await click('[data-testid="pay-method-kakaopay"]');
+await page.waitForTimeout(200);
+await shot("ph-golf-payment-preview.png");
+
+// Complete a sandbox payment in USD
+await click('[data-testid="pay-currency-USD"]');
+await click('[data-testid="pay-method-card_intl"]');
+check((await txt('[data-testid="pay-submit"]')).includes("Pay $1,080 — Sandbox"), "Submit button shows the sandbox amount");
+await click('[data-testid="pay-submit"]');
+const sawProcessing = await page
+  .locator('[data-testid="pay-processing"]')
+  .first()
+  .waitFor({ state: "visible", timeout: 3000 })
+  .then(() => true)
+  .catch(() => false);
+check(sawProcessing, "Processing state shown while the sandbox payment runs");
+await waitVisible('[data-testid="pay-receipt"]', 8000);
+const payRef = ((await txt('[data-testid="pay-receipt-ref"]')).match(/PAY-\d{8}-[A-Z0-9]{4}/) || [""])[0];
+check(/^PAY-\d{8}-[A-Z0-9]{4}$/.test(payRef), `Sandbox payment completed with PAY reference (${payRef})`);
+const receiptText = await txt('[data-testid="pay-receipt"]');
+check(receiptText.includes("Payment confirmed (Demo)"), "Receipt heading shown");
+check(
+  receiptText.includes("$1,080") && receiptText.includes("International card") && receiptText.includes("Stripe"),
+  "Receipt shows amount, method and provider"
+);
+check(receiptText.includes("20% Booking Deposit"), "Receipt shows the 20% deposit term");
+check(receiptText.includes("SANDBOX-STRIPE-"), "Receipt carries a SANDBOX test transaction id");
+st = await ls();
+check(
+  st.payments.length === 1 &&
+    st.payments[0].id === payRef &&
+    st.payments[0].amount === 1080 &&
+    st.payments[0].currency === "USD" &&
+    st.payments[0].mode === "sandbox",
+  "localStorage stores the sandbox payment receipt"
+);
+await click('[data-testid="pay-done"]');
+check((await page.locator('[data-testid="payment-modal"]').count()) === 0, "Done closes the payment modal");
+
+await scrollToEl('[data-testid="bookings-payments"]', 8);
+check((await page.locator(`[data-testid="payment-item-${payRef}"]`).count()) === 1, "Payment receipt listed in Bookings / Payments (Demo)");
+check((await page.locator(`[data-testid="inquiry-item-${inqRef}"]`).count()) === 1, "Inquiry request listed in Bookings / Payments (Demo)");
+const bookingsText = await txt('[data-testid="bookings-payments"]');
+check(
+  bookingsText.includes("Bookings / Payments (Demo)") &&
+    bookingsText.includes("Payment receipts") &&
+    bookingsText.includes("Inquiry requests"),
+  "Bookings / Payments (Demo) sections rendered"
+);
+await shot("ph-golf-bookings-preview.png");
+
+// Reload → payment + inquiry + draft persist
+await page.reload({ waitUntil: "networkidle" });
+await waitVisible('[data-testid="panel-quote"]');
+await page.waitForTimeout(400);
+check((await page.locator(`[data-testid="payment-item-${payRef}"]`).count()) === 1, "Payment receipt persists after reload");
+check((await page.locator(`[data-testid="inquiry-item-${inqRef}"]`).count()) === 1, "Inquiry request persists after reload");
+check(
+  (await page.locator('[data-testid="inq-name"]').inputValue()) === "Alex Kim" &&
+    (await page.locator('[data-testid="inq-contact"]').inputValue()) === "alex@example.com",
+  "Inquiry form draft persists after reload"
+);
+check((await page.locator('[data-testid="inq-lang-ko"]').getAttribute("aria-pressed")) === "true", "Reply language choice persists after reload");
+check(
+  await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow after reload with bookings listed"
+);
+
+/* -------------------------------------------------------------------------- */
 section("08 · 한국어 모드 — full bilingual coverage");
 // Go to Overview, switch to Korean
 await click('[data-testid="bottomnav-overview"]');
@@ -605,6 +832,106 @@ for (const en of [
 }
 check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "KO quote total format unchanged ($1,080)");
 check((await txt('[data-testid="summary-preview"]')).includes("PH GOLF TOUR — 여행 문의서"), "KO UI preview defaults to saved inquiry lang (KO)");
+
+// KO: Direct Inquiry panel + Bookings / Payments card
+for (const s of [
+  "직접 문의",
+  "연락처를 입력한 뒤 이메일·카카오톡·왓츠앱·메신저로 전체 여행 요약을 한 번에 보내세요.",
+  "데모 연락처 — 관리자가 src/lib/contact.ts 또는 Vercel 환경변수를 수정해야 합니다",
+  "이름",
+  "연락처 (이메일 / 전화 / 카카오 ID)",
+  "희망 회신 언어",
+  "추가 메모 (선택)",
+  "문의 보내기",
+  "이메일",
+  "카카오톡 오픈채팅",
+  "왓츠앱",
+  "메신저",
+  "문의 요청 저장 (데모)",
+  "전체 여행 요약과 비용 내역이 자동으로 함께 첨부됩니다.",
+  "예약 · 결제 내역 (데모)",
+  "결제 영수증",
+  "문의 요청",
+  "예약금 결제",
+  "20% 예약금",
+  "해외 카드",
+  "샌드박스",
+]) {
+  check(koText.includes(s), `KO quote contains new feature text: "${s}"`);
+}
+for (const en of [
+  "Direct Inquiry",
+  "Pay Deposit / Book",
+  "Booking Deposit",
+  "Bookings / Payments",
+  "Payment receipts",
+  "Inquiry requests",
+  "Save Inquiry Request",
+  "Preferred reply language",
+  "Demo contact",
+  "KakaoTalk Open Chat",
+]) {
+  check(!koText.includes(en), `KO quote new features have no English leftover: "${en}"`);
+}
+await scrollToEl('[data-testid="direct-inquiry"]', 8);
+const koInqPanel = await txt('[data-testid="direct-inquiry"]');
+check(
+  koInqPanel.includes("직접 문의") && koInqPanel.includes("문의 요청 저장 (데모)") && koInqPanel.includes("카카오톡 오픈채팅"),
+  "KO Direct Inquiry panel fully localized"
+);
+for (const en of ["Direct Inquiry", "Save Inquiry Request", "Preferred reply language", "Demo contact"]) {
+  check(!koInqPanel.includes(en), `KO Direct Inquiry has no English leftover: "${en}"`);
+}
+await shotEl('[data-testid="direct-inquiry"]', "ph-golf-inquiry-preview-ko.png");
+
+// KO: payment modal
+await scrollToEl('[data-testid="qt-breakdown"]', 8);
+await click('[data-testid="qt-pay-cta"]');
+await waitVisible('[data-testid="payment-modal"]');
+const koModal = await txt('[data-testid="payment-modal"]');
+for (const s of [
+  "예약금 · 결제",
+  "샌드박스 · 테스트 모드 — 실제 청구 없음",
+  "결제 금액",
+  "20% 예약금",
+  "100% 전액 결제",
+  "결제 통화",
+  "결제 수단",
+  "환율 스냅샷 (플래닝 환율): $1 = ₩1,420 = ₱58",
+  "글로벌 · USD — Stripe / PayPal",
+  "해외 카드",
+  "$1,080",
+]) {
+  check(koModal.includes(s), `KO payment modal contains "${s}"`);
+}
+for (const en of [
+  "Booking Deposit",
+  "Full Estimate",
+  "SANDBOX / TEST MODE",
+  "Payment method",
+  "Payment amount",
+  "Group total",
+  "International card",
+]) {
+  check(!koModal.includes(en), `KO payment modal has no English leftover: "${en}"`);
+}
+await click('[data-testid="pay-currency-KRW"]');
+await click('[data-testid="pay-method-kakaopay"]');
+const koModalKrw = await txt('[data-testid="payment-modal"]');
+check(koModalKrw.includes("₩1,533,600"), "KO KRW deposit amount = ₩1,533,600");
+check(
+  koModalKrw.includes("한국 · KRW — PortOne V2") &&
+    koModalKrw.includes("카카오페이") &&
+    koModalKrw.includes("네이버페이") &&
+    koModalKrw.includes("토스페이") &&
+    koModalKrw.includes("신용 / 체크카드"),
+  "KO KRW methods localized (PortOne V2)"
+);
+check(koModalKrw.includes("4개 수단"), "KO method count shown (4개 수단)");
+await page.waitForTimeout(200);
+await shot("ph-golf-payment-preview-ko.png");
+await click('[data-testid="pay-close"]');
+check((await page.locator('[data-testid="payment-modal"]').count()) === 0, "KO payment modal closes");
 
 await waitToastGone();
 await instantTop();
