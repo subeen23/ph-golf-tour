@@ -1,13 +1,5 @@
 name: Build Android APK (Capacitor)
 
-# Copy this file into .github/workflows/build-apk.yml in the GitHub web UI
-# (Add file → Create new file). The GitHub App token cannot push workflow files
-# itself because it lacks the `workflows` permission.
-#
-# Runs automatically on pushes to `main`, or manually from the Actions tab
-# (workflow_dispatch). The debug APK is uploaded as the artifact
-# `ph-golf-tour-debug-apk`.
-
 on:
   workflow_dispatch:
   push:
@@ -49,21 +41,15 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
 
-      - name: Install dependencies
       - name: Install dependencies
         run: npm ci
 
       - name: Type-check
         run: npx tsc --noEmit
 
-      # `npm run build:static` runs NEXT_EXPORT=1 next build (output: 'export')
-      # and verifies out/index.html, manifest.json, icons and course photos.
       - name: Static export build (Capacitor webDir)
         run: |
           npm run build:static
