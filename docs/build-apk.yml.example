@@ -1,0 +1,85 @@
+name: Build Android APK (Capacitor)
+
+# Copy this file into .github/workflows/build-apk.yml in the GitHub web UI
+# (Add file → Create new file). The GitHub App token cannot push workflow files
+# itself because it lacks the `workflows` permission.
+#
+# Runs automatically on pushes to `main`, or manually from the Actions tab
+# (workflow_dispatch). The debug APK is uploaded as the artifact
+# `ph-golf-tour-debug-apk`.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'capacitor.config.ts'
+      - 'next.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/build-static.mjs'
+      - 'scripts/generate_assets.py'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Static export → Capacitor → assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check
+        run: npx tsc --noEmit
+
+      # `npm run build:static` runs NEXT_EXPORT=1 next build (output: 'export')
+      # and verifies out/index.html, manifest.json, icons and course photos.
+      - name: Static export build (Capacitor webDir)
+        run: |
+          npm run build:static
+          test -f out/index.html
+
+      - name: Add Android platform (first run only)
+        run: |
+          if [ ! -d android ]; then npx cap add android; fi
+
+      - name: Sync web build into the Android project
+        run: npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ph-golf-tour-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

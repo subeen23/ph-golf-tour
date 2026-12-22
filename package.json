@@ -1,0 +1,35 @@
+{
+  "name": "ph-golf-tour-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PH Golf Tour — standalone Philippines golf tour planner for Clark/Angeles, Tagaytay/Manila and Cebu (Next.js 14 + Capacitor 6 Android APK + iOS PWA)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "build:static": "node scripts/build-static.mjs",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "assets": "python3 scripts/generate_assets.py",
+    "cap:add": "cap add android",
+    "cap:sync": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.2.4",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.460.0",
+    "next": "14.2.18",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@types/node": "^20.17.6",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.15",
+    "typescript": "^5.6.3"
+  }
+}

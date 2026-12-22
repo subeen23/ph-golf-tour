@@ -1,0 +1,27 @@
+# dependencies
+/node_modules
+
+# next.js
+/.next/
+/out/
+/build
+*.tsbuildinfo
+next-env.d.ts
+
+# capacitor / android
+/android/
+/ios/
+*.keystore
+*.jks
+
+# misc
+.DS_Store
+npm-debug.log*
+.env
+.env*.local
+.vercel
+__pycache__
+
+# GitHub App token cannot push workflow files (needs `workflows` permission).
+# Paste docs/build-apk.yml.example into .github/workflows/build-apk.yml via the GitHub UI.
+/.github/workflows/build-apk.yml

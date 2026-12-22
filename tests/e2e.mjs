@@ -1,0 +1,806 @@
+// PH Golf Tour — Playwright end-to-end verification (EN + 한국어)
+//
+// Usage (against the static export):
+//   npm run build:static
+//   python3 -m http.server 4173 --directory out &
+//   npm i -D playwright && npx playwright install chromium   # once
+//   BASE_URL=http://localhost:4173 SHOTS_DIR=../downloads node tests/e2e.mjs
+//
+// Env: BASE_URL (default http://localhost:4173), SHOTS_DIR (default ./screenshots)
+import { chromium } from "playwright";
+import fs from "node:fs";
+import path from "node:path";
+
+const BASE = process.env.BASE_URL ?? "http://localhost:4173";
+const SHOTS = process.env.SHOTS_DIR ?? path.resolve("screenshots");
+fs.mkdirSync(SHOTS, { recursive: true });
+
+const results = [];
+function check(cond, msg) {
+  results.push({ ok: Boolean(cond), msg });
+  console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
+}
+function section(name) {
+  console.log(`\n=== ${name} ===`);
+}
+
+const consoleErrors = [];
+const pageErrors = [];
+const badResponses = [];
+
+const browser = await chromium.launch({ args: ["--no-sandbox"] });
+
+/* ========================================================================== */
+/* Mobile context — 390×844                                                   */
+/* ========================================================================== */
+const ctx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: "en-US",
+  permissions: ["clipboard-read", "clipboard-write"],
+});
+const page = await ctx.newPage();
+page.on("console", (m) => {
+  if (m.type() === "error") consoleErrors.push(m.text());
+});
+page.on("pageerror", (e) => pageErrors.push(e.message));
+page.on("requestfailed", (r) => badResponses.push(`FAILED ${r.url()} ${r.failure()?.errorText ?? ""}`));
+page.on("response", (r) => {
+  if (r.status() >= 400) badResponses.push(`${r.status()} ${r.url()}`);
+});
+
+async function txt(sel) {
+  return (await page.locator(sel).first().innerText()).trim();
+}
+async function click(sel) {
+  await page.locator(sel).first().click();
+  await page.waitForTimeout(260);
+}
+async function waitVisible(sel, timeout = 6000) {
+  await page.locator(sel).first().waitFor({ state: "visible", timeout });
+}
+async function instantTop() {
+  await page.evaluate(() => {
+    document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo(0, 0);
+  });
+  await page.waitForTimeout(220);
+}
+async function scrollToEl(sel, offset = 12) {
+  await page.evaluate(
+    ({ sel, offset }) => {
+      document.documentElement.style.scrollBehavior = "auto";
+      const el = document.querySelector(sel);
+      if (!el) return;
+      window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - offset));
+    },
+    { sel, offset }
+  );
+  await page.waitForTimeout(350);
+}
+async function allImagesLoaded() {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll("img")).every((img) => img.complete && img.naturalWidth > 0)
+  );
+}
+async function shot(name, fullPage = false) {
+  const p = path.join(SHOTS, name);
+  await page.screenshot({ path: p, fullPage });
+  console.log("shot:", p);
+}
+async function waitToastGone() {
+  await page
+    .waitForFunction(() => !document.querySelector('[data-testid="toast"]'), null, { timeout: 8000 })
+    .catch(() => {});
+  await page.waitForTimeout(150);
+}
+async function bodyText() {
+  return page.evaluate(() => document.body.innerText);
+}
+async function ls() {
+  return page.evaluate(() => JSON.parse(localStorage.getItem("pgt.v1.state") || "null"));
+}
+
+/* -------------------------------------------------------------------------- */
+section("01 · Load / home (EN, mobile 390×844)");
+await page.goto(BASE + "/", { waitUntil: "networkidle" });
+await waitVisible('[data-testid="hero-title"]');
+await page.waitForTimeout(350);
+
+check((await page.getAttribute("html", "lang")) === "en", "html lang = en by default");
+check((await txt('[data-testid="hero-title"]')) === "Tagaytay & Manila", "EN hero title = Tagaytay & Manila");
+check(
+  (await txt('[data-testid="hero-sub"]')).includes("Taal Lake ridge views"),
+  "EN hero subtitle is English Tagaytay copy"
+);
+check((await page.locator('[data-testid^="region-tab-"]').count()) === 3, "3 region tabs rendered");
+check((await page.locator('[data-testid^="hub-card-"]').count()) === 3, "Overview hub shows all 3 regions");
+check(await allImagesLoaded(), "All images loaded on home (hero + 3 region photos)");
+check((await bodyText()).includes("Choose your golf region"), "EN overview heading visible");
+check((await txt('[data-testid="hub-from-tagaytay"]')) === "$975", "Tagaytay 3N4D 'from' = $975 (2026 guide math)");
+check((await txt('[data-testid="hub-from-clark"]')) === "$800", "Clark 3N4D 'from' = $800");
+check((await txt('[data-testid="hub-from-cebu"]')) === "$920", "Cebu 3N4D 'from' = $920");
+const noOverflowMobile = await page.evaluate(
+  () => document.documentElement.scrollWidth <= window.innerWidth + 1
+);
+check(noOverflowMobile, "No horizontal overflow at 390px (overview)");
+await instantTop();
+await shot("ph-golf-preview-home.png");
+
+/* -------------------------------------------------------------------------- */
+section("02 · Region switching (Clark / Tagaytay / Cebu)");
+await click('[data-testid="region-tab-clark"]');
+check((await txt('[data-testid="hero-title"]')) === "Clark & Angeles", "Switch to Clark → hero updates");
+check((await txt('[data-testid="facts-bar"]')).includes("~4h"), "Clark facts bar shows ICN flight time");
+check(await allImagesLoaded(), "All images loaded after Clark switch");
+await click('[data-testid="region-tab-cebu"]');
+check((await txt('[data-testid="hero-title"]')) === "Cebu & Mactan", "Switch to Cebu → hero updates");
+check(
+  (await txt('[data-testid="facts-bar"]')).includes("Thu–Sun (wkdy CCC)"),
+  "Cebu facts bar shows best days"
+);
+check(await allImagesLoaded(), "All images loaded after Cebu switch");
+await click('[data-testid="region-tab-tagaytay"]');
+check((await txt('[data-testid="hero-title"]')) === "Tagaytay & Manila", "Switch back to Tagaytay");
+
+/* -------------------------------------------------------------------------- */
+section("03 · Courses, tee-off picker & persistence");
+await click('[data-testid="bottomnav-courses"]');
+await waitVisible('[data-testid="panel-courses"]');
+check((await txt('[data-testid="courses-heading"]')).includes("Select Courses"), "Courses heading EN");
+check((await txt('[data-testid="courses-selected-count"]')) === "2 selected", "Default 2 Tagaytay courses selected");
+check(
+  (await bodyText()).includes("Closed Monday · Member/agent endorsement needed"),
+  "Closed-day warning shown on Midlands card"
+);
+check(
+  (await bodyText()).includes("Closed Tuesday · Open to tourists"),
+  "Closed-day warning shown on Splendido card"
+);
+await click('[data-testid="course-highlands"]');
+check((await txt('[data-testid="courses-selected-count"]')) === "3 selected", "Add Highlands → 3 selected");
+await click('[data-testid="course-midlands"]');
+check((await txt('[data-testid="courses-selected-count"]')) === "2 selected", "Remove Midlands → 2 selected");
+check(
+  (await page.locator('[data-testid="course-midlands"]').getAttribute("aria-pressed")) === "false",
+  "Midlands row marked unselected"
+);
+await click('[data-testid="tee-0630"]');
+check((await txt('[data-testid="tee-badge"]')) === "06:30", "Tee-off 06:30 selected");
+check((await txt('[data-testid="facts-bar"]')).includes("06:30"), "Facts bar tee-off slot updates");
+check(
+  (await bodyText()).includes("Set a start date in Quote to check your trip dates"),
+  "Closed-day check asks for a start date before one is set"
+);
+
+// EN itinerary check
+await click('[data-testid="bottomnav-itinerary"]');
+await waitVisible('[data-testid="panel-itinerary"]');
+let enItin = await bodyText();
+for (const s of [
+  "Day-by-Day Plan",
+  "Day 1",
+  "Day 4",
+  "Arrive Manila → Tagaytay",
+  "Preferred tee-off: 06:30 · 4 golfer(s)",
+  "Your selected rounds",
+  "3N4D",
+]) {
+  check(enItin.includes(s), `EN itinerary contains "${s}"`);
+}
+check(!enItin.includes("일자별 일정"), "EN itinerary has no Korean leftover");
+await click('[data-testid="bottomnav-courses"]');
+
+// Reload → localStorage persistence
+await page.reload({ waitUntil: "networkidle" });
+await waitVisible('[data-testid="panel-courses"]');
+await page.waitForTimeout(350);
+check((await page.getAttribute("html", "lang")) === "en", "Persisted lang = en after reload");
+check((await txt('[data-testid="hero-title"]')) === "Tagaytay & Manila", "Persisted region = tagaytay after reload");
+check((await txt('[data-testid="courses-selected-count"]')) === "2 selected", "Persisted courses kept after reload");
+check((await txt('[data-testid="tee-badge"]')) === "06:30", "Persisted tee-off 06:30 after reload");
+check(
+  (await page.locator('[data-testid="course-highlands"]').getAttribute("aria-pressed")) === "true",
+  "Highlands persisted as selected"
+);
+await instantTop();
+await scrollToEl('[data-testid="panel-courses"]', 8);
+await shot("ph-golf-preview-courses.png");
+
+/* -------------------------------------------------------------------------- */
+section("04 · Flights & hotel tier picker");
+await click('[data-testid="bottomnav-stay"]');
+await waitVisible('[data-testid="panel-stay"]');
+check((await bodyText()).includes("Flights (ICN Nonstop)"), "Flights heading EN");
+check((await page.locator('[data-testid^="flight-"]').count()) === 3, "3 flight rows for Tagaytay (outbound / evening / return)");
+check((await bodyText()).includes("KE615"), "Tagaytay outbound flight KE615 shown");
+check((await bodyText()).includes("Closed") === false, "Stay panel has no stray warnings");
+await click('[data-testid="hotel-taal_bgc_5"]');
+check(
+  (await page.locator('[data-testid="hotel-taal_bgc_5"]').getAttribute("aria-pressed")) === "true",
+  "Select Luxury 5★ hotel tier"
+);
+check((await bodyText()).includes("$220"), "Selected hotel price updates to $220/night");
+check((await txt('[data-testid="sidebar-per-total"]')) === "$1,080", "Sidebar per-golfer total = $1,080 (260+280+330+75+135)");
+check((await txt('[data-testid="sidebar-group-total"]')) === "$4,320", "Sidebar group total = $4,320 for 4 golfers");
+
+/* -------------------------------------------------------------------------- */
+section("05 · Dining & nightlife bookmarking");
+await click('[data-testid="bottomnav-food"]');
+await waitVisible('[data-testid="panel-food"]');
+check((await page.locator('[data-testid^="spot-"]').count()) === 5, "5 Tagaytay dining/nightlife spots");
+await click('[data-testid="fav-balay-dako"]');
+await click('[data-testid="fav-palace"]');
+check((await txt('[data-testid="food-fav-count"]')) === "2 bookmarked", "2 spots bookmarked");
+check(
+  (await page.locator('[data-testid="fav-balay-dako"]').getAttribute("aria-pressed")) === "true",
+  "Balay Dako marked bookmarked"
+);
+
+/* -------------------------------------------------------------------------- */
+section("06 · Quote estimator — currency, golfers, dates, conflicts (EN)");
+await click('[data-testid="bottomnav-quote"]');
+await waitVisible('[data-testid="panel-quote"]');
+check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "Quote per-golfer total = $1,080");
+check((await txt('[data-testid="qt-group-total"]')) === "$4,320", "Quote group total = $4,320");
+check(
+  (await bodyText()).includes("Taal Vista (5★) + Shangri-La Fort (5★)"),
+  "Breakdown names the selected hotel"
+);
+check(
+  (await txt('[data-testid="line-dining"]')).includes("3 night(s) × $45/night per person"),
+  "Dining allowance line shows 3 nights × $45/night"
+);
+
+await click('[data-testid="qt-currency-KRW"]');
+check((await txt('[data-testid="qt-per-total"]')) === "₩1,533,600", "Currency KRW → ₩1,533,600 per golfer");
+check((await txt('[data-testid="qt-group-total"]')) === "₩6,134,400", "Currency KRW → group total ₩6,134,400");
+await click('[data-testid="qt-currency-PHP"]');
+check((await txt('[data-testid="qt-per-total"]')) === "₱62,640", "Currency PHP → ₱62,640 per golfer");
+await click('[data-testid="qt-currency-USD"]');
+check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "Back to USD → $1,080");
+
+await click('[data-testid="qt-golfers-plus"]');
+check((await txt('[data-testid="qt-group-total"]')) === "$5,400", "Golfers 5 → group total $5,400");
+await click('[data-testid="qt-nights-plus"]');
+// 4 nights: 260+280+(220*4/2=440)+75+180 = 1235 per golfer
+check((await txt('[data-testid="qt-per-total"]')) === "$1,235", "Nights 4 → per golfer $1,235");
+await click('[data-testid="qt-nights-minus"]');
+await click('[data-testid="qt-dining-plus"]');
+// dining 50/night: 260+280+330+75+150 = 1095
+check((await txt('[data-testid="qt-per-total"]')) === "$1,095", "Dining +$5 → $1,095 per golfer");
+await click('[data-testid="qt-dining-minus"]');
+check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "Dining back to $45 → $1,080");
+
+// Date: Sun Jan 24 2027 → golf days Mon 25 (Midlands closed? not selected) / Tue 26 (Highlands + Splendido closed)
+await page.locator('[data-testid="qt-date"]').fill("2027-01-24");
+await page.waitForTimeout(300);
+check(
+  (await bodyText()).includes("Trip dates: Jan 24–27, 2027 (Sun–Wed)"),
+  "Date range formatted: Jan 24–27, 2027 (Sun–Wed)"
+);
+const alertsSun = await page.locator('[data-testid="qt-conflict-alert"]').count();
+check(alertsSun === 2, `Closed-day alerts for Tue Jan 26 on Highlands + Splendido (got ${alertsSun})`);
+const alertText = await page.locator('[data-testid="qt-conflict-alert"]').first().innerText();
+check(
+  alertText.includes("closed on Jan 26, 2027 (Tue) during your trip"),
+  "Closed-day alert wording includes the closed Tuesday"
+);
+
+// Date: Thu Jan 21 2027 → golf days Fri 22 / Sat 23 / Sun 24 → no conflicts
+await page.locator('[data-testid="qt-date"]').fill("2027-01-21");
+await page.waitForTimeout(300);
+check(
+  (await bodyText()).includes("Trip dates: Jan 21–24, 2027 (Thu–Sun)"),
+  "Date range formatted: Jan 21–24, 2027 (Thu–Sun)"
+);
+check((await page.locator('[data-testid="qt-conflict-ok"]').count()) === 1, "No closed-day conflicts for Jan 21–24");
+check(
+  (await page.locator('[data-testid="qt-conflict-alert"]').count()) === 0,
+  "Conflict alerts cleared when dates move to Thu–Sun"
+);
+
+await page.locator('[data-testid="qt-note"]').fill("MNL T3 pick-up ~10:30, 2 caddies requested");
+await page.waitForTimeout(250);
+
+const previewEn = await txt('[data-testid="summary-preview"]');
+check(previewEn.includes("PH GOLF TOUR — TRIP INQUIRY"), "EN summary title");
+check(previewEn.includes("Region: Tagaytay & Manila"), "EN summary region");
+check(previewEn.includes("Trip: Jan 21–24, 2027 (Thu–Sun) · 3 night(s) · 5 golfer(s) · tee-off 06:30"), "EN summary trip line");
+check(previewEn.includes("1. Tagaytay Highlands Intl — $170"), "EN summary course 1");
+check(previewEn.includes("2. Splendido Taal Golf Club — $110"), "EN summary course 2");
+check(previewEn.includes("✓ No closed-day conflicts"), "EN summary closed-day check OK");
+check(previewEn.includes("Hotel: Taal Vista (5★) + Shangri-La Fort (5★)"), "EN summary hotel");
+check(previewEn.includes("• Balay Dako (Dining · View)"), "EN summary bookmarked spot 1");
+check(previewEn.includes("• The Palace Manila"), "EN summary bookmarked spot 2");
+check(previewEn.includes("Estimate per golfer (USD): $1,080"), "EN summary per-golfer estimate");
+check(previewEn.includes("Green fees & caddie (2 round(s)): $280"), "EN summary golf line");
+check(previewEn.includes("Group total (5 golfers): $5,400"), "EN summary group total");
+check(previewEn.includes("Note: MNL T3 pick-up ~10:30, 2 caddies requested"), "EN summary note");
+check(previewEn.includes("2026 planning estimates"), "EN summary disclaimer");
+
+// Copy EN summary
+await click('[data-testid="qt-copy"]');
+await page.waitForTimeout(200);
+check((await txt('[data-testid="toast"]')).includes("copied to the clipboard"), "EN copy toast");
+const clipEn = await page.evaluate(() => navigator.clipboard.readText());
+check(clipEn.includes("PH GOLF TOUR — TRIP INQUIRY") && clipEn.includes("Group total (5 golfers): $5,400"), "Clipboard holds EN inquiry summary");
+
+// Korean summary in EN UI
+await click('[data-testid="qt-summarylang-ko"]');
+const previewKo = await txt('[data-testid="summary-preview"]');
+check(previewKo.includes("PH GOLF TOUR — 여행 문의서"), "KO summary title (while UI is EN)");
+check(previewKo.includes("지역: 따가이따이 & 마닐라"), "KO summary region");
+check(previewKo.includes("일정: 2027년 1월 21일(목) ~ 24일(일) · 3박 · 5명 · 티오프 06:30"), "KO summary trip line");
+check(previewKo.includes("호텔: 따알 비스타(5성) + 샹그릴라 더 포트(5성) (럭셔리 5성)"), "KO summary hotel");
+check(previewKo.includes("• Balay Dako (맛집 · 뷰)"), "KO summary bookmarked spot");
+check(previewKo.includes("1인 예상 견적 (USD): $1,080"), "KO summary estimate");
+check(previewKo.includes("전체 합계 (5명): $5,400"), "KO summary group total");
+check(previewKo.includes("메모: MNL T3 pick-up ~10:30, 2 caddies requested"), "KO summary note");
+await click('[data-testid="qt-copy"]');
+await page.waitForTimeout(200);
+const clipKo = await page.evaluate(() => navigator.clipboard.readText());
+check(clipKo.includes("PH GOLF TOUR — 여행 문의서") && clipKo.includes("전체 합계 (5명): $5,400"), "Clipboard holds KO inquiry summary");
+await click('[data-testid="qt-summarylang-en"]');
+
+// Korean summary in KRW
+await click('[data-testid="qt-currency-KRW"]');
+await click('[data-testid="qt-summarylang-ko"]');
+const previewKrKrw = await txt('[data-testid="summary-preview"]');
+check(
+  previewKrKrw.includes("1인 예상 견적 (KRW): ₩1,533,600 (약 $1,080)"),
+  "KO summary in KRW shows ₩ amount + approx USD"
+);
+await click('[data-testid="qt-currency-USD"]');
+await click('[data-testid="qt-summarylang-en"]');
+
+/* -------------------------------------------------------------------------- */
+section("07 · Save / load / copy / delete trip plans (offline demo state)");
+await click('[data-testid="qt-save"]');
+await page.waitForTimeout(300);
+check((await txt('[data-testid="toast"]')).includes("Trip plan saved on this device"), "Save toast shown");
+const conf = await txt('[data-testid="save-confirmation"]');
+const ref1 = (conf.match(/PGT-\d{8}-[A-Z0-9]{4}/) || [""])[0];
+check(/^PGT-\d{8}-[A-Z0-9]{4}$/.test(ref1), `Save confirmation shows ref (${ref1})`);
+check((await txt('[data-testid="saved-count"]')) === "1 saved", "Saved list shows 1 plan");
+check((await page.locator(`[data-testid="saved-item-${ref1}"]`).count()) === 1, "Saved plan card rendered");
+check(
+  (await bodyText()).includes("Demo mode — plans are stored only in this browser/device"),
+  "Demo-mode note visible (nothing is sent)"
+);
+
+// Mutate state then Load restores saved snapshot
+await click('[data-testid="qt-golfers-minus"]');
+await click('[data-testid="qt-currency-PHP"]');
+check((await txt('[data-testid="qt-group-total"]')) === "₱250,560", "Changed to 4 golfers PHP → ₱250,560 (1080×4×58)");
+await click(`[data-testid="saved-load-${ref1}"]`);
+await page.waitForTimeout(300);
+check((await txt('[data-testid="qt-group-total"]')) === "$5,400", "Load plan restores 5 golfers + USD ($5,400)");
+check((await txt('[data-testid="toast"]')).includes(`Loaded saved plan ${ref1}`), "Load toast references ref");
+check(
+  (await page.locator('[data-testid="qt-date"]').inputValue()) === "2027-01-21",
+  "Load restores start date"
+);
+
+// Copy saved plan regenerates summary with its ref
+await click(`[data-testid="saved-copy-${ref1}"]`);
+await page.waitForTimeout(200);
+const clipSaved = await page.evaluate(() => navigator.clipboard.readText());
+check(
+  clipSaved.includes(`Ref: ${ref1}`) && clipSaved.includes("Group total (5 golfers): $5,400"),
+  "Copy saved plan includes its ref + totals"
+);
+
+// Save a second plan (same 3N4D trip, new note), delete the first
+await page.locator('[data-testid="qt-note"]').fill("MNL T3 pick-up ~10:30 — 2 caddies, late check-out if possible");
+await page.waitForTimeout(200);
+await click('[data-testid="qt-save"]');
+await page.waitForTimeout(300);
+const ref2 = ((await txt('[data-testid="save-confirmation"]')).match(/PGT-\d{8}-[A-Z0-9]{4}/) || [""])[0];
+check(ref2 && ref2 !== ref1, `Second saved plan has a new ref (${ref2})`);
+check((await txt('[data-testid="saved-count"]')) === "2 saved", "2 saved plans listed");
+await click(`[data-testid="saved-delete-${ref1}"]`);
+await page.waitForTimeout(250);
+check((await page.locator(`[data-testid="saved-item-${ref1}"]`).count()) === 0, "Delete removes first saved plan");
+check((await txt('[data-testid="saved-count"]')) === "1 saved", "1 saved plan remains");
+
+// Mirror state in localStorage
+const stored = await ls();
+check(stored && stored.golfers === 5 && stored.nights === 3 && stored.tee === "06:30", "localStorage holds golfers/nights/tee");
+check(stored && stored.savedPlans.length === 1 && stored.savedPlans[0].id === ref2, "localStorage holds saved plan snapshot");
+check(stored && stored.favorites.tagaytay.length === 2, "localStorage holds bookmarks");
+check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "3N4D state → $1,080 per golfer for screenshots");
+
+// Estimator screenshots (wait for the toast to dismiss first)
+await waitToastGone();
+await instantTop();
+await scrollToEl('[data-testid="qt-breakdown"]', 8);
+await shot("ph-golf-preview-estimator.png");
+await scrollToEl('[data-testid="quote-share"]', 10);
+await shot("ph-golf-preview-estimator-share.png");
+await scrollToEl('[data-testid="saved-plans"]', 10);
+await shot("ph-golf-preview-saved.png");
+await instantTop();
+await shot("ph-golf-preview-estimator-full.png", true);
+
+/* -------------------------------------------------------------------------- */
+section("08 · 한국어 모드 — full bilingual coverage");
+// Go to Overview, switch to Korean
+await click('[data-testid="bottomnav-overview"]');
+await instantTop();
+await click('[data-testid="lang-ko"]');
+await page.waitForTimeout(350);
+check((await page.getAttribute("html", "lang")) === "ko", "html lang = ko after toggle");
+check((await txt('[data-testid="hero-title"]')) === "따가이따이 & 마닐라", "KO hero title");
+check((await txt('[data-testid="hero-sub"]')).includes("따알 화산 호수 뷰"), "KO hero subtitle");
+check((await bodyText()).includes("PH GOLF TOUR"), "Brand name kept as PH GOLF TOUR");
+check((await bodyText()).includes("2026 필리핀 골프 가이드"), "KO brand tag");
+check((await bodyText()).includes("골프 지역 선택"), "KO overview heading");
+check((await bodyText()).includes("이 지역 둘러보기"), "KO explore button");
+check((await bodyText()).includes("3박 4일 최소 예상"), "KO starting-budget label");
+check((await bodyText()).includes("1인 기준 · 예상 (2라운드, 2인 1실)"), "KO per-golfer note");
+check((await bodyText()).includes("가성비 최고") && (await bodyText()).includes("비치 리조트"), "KO region vibe tags");
+check((await bodyText()).includes("골프장 3곳 · 호텔 2곳 · 맛집·밤문화 5곳"), "KO included counts");
+check((await bodyText()).includes("선택됨"), "KO Selected badge");
+check((await txt('[data-testid="hub-title-clark"]')) === "클라크 & 앙헬레스", "KO Clark card title");
+check((await txt('[data-testid="hub-title-cebu"]')) === "세부 & 막탄", "KO Cebu card title");
+check((await txt('[data-testid="hub-from-tagaytay"]')) === "$975", "KO hub budget formatted in currency");
+const koOverviewText = await bodyText();
+for (const en of ["Choose your golf region", "Explore this region", "Selected", "3N4D from", "per golfer · est."]) {
+  check(!koOverviewText.includes(en), `KO overview has no English leftover: "${en}"`);
+}
+check(await allImagesLoaded(), "Images still load in KO");
+check(
+  await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow at 390px (KO overview)"
+);
+await instantTop();
+await shot("ph-golf-preview-korean.png");
+
+// Itinerary KO
+await click('[data-testid="bottomnav-itinerary"]');
+await waitVisible('[data-testid="panel-itinerary"]');
+let koText = await bodyText();
+for (const s of ["일자별 일정", "1일차", "4일차", "마닐라 도착 → 따가이따이", "선택한 라운드", "희망 티오프:", "라운드 예상"]) {
+  check(koText.includes(s), `KO itinerary contains "${s}"`);
+}
+for (const en of ["Day-by-Day Plan", "Day 1", "Your selected rounds", "Preferred tee-off"]) {
+  check(!koText.includes(en), `KO itinerary has no English leftover: "${en}"`);
+}
+
+// Courses KO
+await click('[data-testid="bottomnav-courses"]');
+await waitVisible('[data-testid="panel-courses"]');
+koText = await bodyText();
+for (const s of [
+  "골프장 선택",
+  "2곳 선택됨",
+  "포함할 골프장을 탭하세요",
+  "월요일 휴장 · 회원 동반/에이전시 부킹 필수",
+  "화요일 휴장 · 일반 관광객 부킹 가능",
+  "희망 티오프 시간",
+  "휴장일 확인",
+  "선택한 날짜에는 휴장일이 겹치지 않습니다.",
+  "/라운드 예상",
+]) {
+  check(koText.includes(s), `KO courses contains "${s}"`);
+}
+for (const en of [
+  "Select Courses",
+  "Preferred Tee-Off Time",
+  "Closed-day check",
+  "No closed-day conflicts",
+  "round est.",
+  "Closed Monday",
+]) {
+  check(!koText.includes(en), `KO courses has no English leftover: "${en}"`);
+}
+// Conflict alert in Korean: pick a Sunday start → Tuesday closure
+await click('[data-testid="bottomnav-quote"]');
+await page.locator('[data-testid="qt-date"]').fill("2027-01-24");
+await page.waitForTimeout(300);
+const koAlert = await page.locator('[data-testid="qt-conflict-alert"]').first().innerText();
+check(
+  koAlert.includes("여행 기간 중 2027년 1월 26일(화)은(는)") && koAlert.includes("의 휴장일입니다"),
+  `KO closed-day alert wording: "${koAlert}"`
+);
+const koPreview = await txt('[data-testid="summary-preview"]');
+check(koPreview.includes("⚠ 휴장일 알림"), "KO summary includes closed-day alert line");
+check(koPreview.includes("2027년 1월 26일(화)"), "KO summary alert has Korean date");
+await page.locator('[data-testid="qt-date"]').fill("2027-01-21");
+await page.waitForTimeout(300);
+
+// Stay KO
+await click('[data-testid="bottomnav-stay"]');
+await waitVisible('[data-testid="panel-stay"]');
+koText = await bodyText();
+for (const s of [
+  "항공편 (인천 직항)",
+  "출국",
+  "저녁 편",
+  "귀국",
+  "대한항공 KE615",
+  "호텔 등급 선택",
+  "럭셔리 5성",
+  "컴포트 4성",
+  "1인 1박",
+  "가격은 2인 1실(트윈) 기준",
+]) {
+  check(koText.includes(s), `KO stay contains "${s}"`);
+}
+for (const en of ["Flights (ICN Nonstop)", "Select Hotel Tier", "Outbound", "Luxury 5★", "night room (twin share)"]) {
+  check(!koText.includes(en), `KO stay has no English leftover: "${en}"`);
+}
+
+// Food KO
+await click('[data-testid="bottomnav-food"]');
+await waitVisible('[data-testid="panel-food"]');
+koText = await bodyText();
+for (const s of ["맛집 & 나이트라이프", "2곳 저장됨", "저장됨", "따알 호수 파노라마 뷰", "식사·나이트라이프 비용은 견적의 1인 1박당 예산"]) {
+  check(koText.includes(s), `KO food contains "${s}"`);
+}
+for (const en of ["Restaurants & Nightlife", "bookmarked", "Bookmark", "Dining · View"]) {
+  check(!koText.includes(en), `KO food has no English leftover: "${en}"`);
+}
+await click('[data-testid="fav-taza"]');
+check((await txt('[data-testid="food-fav-count"]')) === "3곳 저장됨", "KO bookmark count updates (3곳 저장됨)");
+await click('[data-testid="fav-taza"]');
+
+// Quote KO
+await click('[data-testid="bottomnav-quote"]');
+await waitVisible('[data-testid="panel-quote"]');
+koText = await bodyText();
+for (const s of [
+  "여행 견적 & 문의",
+  "여행 조건",
+  "인원(명)",
+  "숙박(박)",
+  "여행 시작일",
+  "여행 기간: 2027년 1월 21일(목) ~ 24일(일)",
+  "통화",
+  "식사·나이트라이프 예산 (1인 1박)",
+  "희망 날짜 / 요청 메모",
+  "문의서 언어",
+  "비용 내역 (1인 기준)",
+  "항공 — 왕복 예상",
+  "그린피 & 캐디",
+  "2라운드",
+  "호텔 — 2인 1실",
+  "전용 밴 이동",
+  "공항 ↔ 호텔 ↔ 골프장",
+  "식사·나이트라이프 예산",
+  "1인 3박 × 1박 $45",
+  "1인 예상가 (항공 포함)",
+  "전체 합계 (5명)",
+  "저장 & 공유",
+  "문의 요약 복사",
+  "여행 계획 저장",
+  "데모 모드 — 계획은 이 브라우저/기기(localStorage)에만 저장됩니다",
+  "문의 요약 미리보기",
+  "저장한 여행 계획",
+  "1개 저장됨",
+  "불러오기",
+  "삭제",
+  "2026년 공개 가이드 요금 기준 추정치입니다",
+]) {
+  check(koText.includes(s), `KO quote contains "${s}"`);
+}
+for (const en of [
+  "Trip Estimate & Inquiry",
+  "Cost Breakdown",
+  "Copy Inquiry Summary",
+  "Save Trip Plan",
+  "Saved Trip Plans",
+  "Demo mode",
+  "Est. per golfer",
+  "Group total",
+  "Green fees",
+  "Private van transfers",
+  "nights ×",
+  "Inquiry summary preview",
+]) {
+  check(!koText.includes(en), `KO quote has no English leftover: "${en}"`);
+}
+check((await txt('[data-testid="qt-per-total"]')) === "$1,080", "KO quote total format unchanged ($1,080)");
+check((await txt('[data-testid="summary-preview"]')).includes("PH GOLF TOUR — 여행 문의서"), "KO UI preview defaults to saved inquiry lang (KO)");
+
+await waitToastGone();
+await instantTop();
+await scrollToEl('[data-testid="quote-inputs"]', 4);
+await shot("ph-golf-preview-korean-quote.png");
+await scrollToEl('[data-testid="qt-breakdown"]', 8);
+await shot("ph-golf-preview-korean-breakdown.png");
+await scrollToEl('[data-testid="quote-share"]', 10);
+await shot("ph-golf-preview-korean-share.png");
+
+// KO save flow toast + confirmation
+await click('[data-testid="qt-save"]');
+await page.waitForTimeout(300);
+check((await txt('[data-testid="toast"]')).includes("이 기기에 여행 계획을 저장했습니다"), "KO save toast");
+check((await txt('[data-testid="save-confirmation"]')).includes("이 기기에 여행 계획을 저장했습니다 · 번호 PGT-"), "KO save confirmation");
+const koStored = await ls();
+check(koStored.lang === "ko", "Persisted lang = ko in localStorage");
+
+// KO empty state: delete all saved plans
+let guard = 0;
+while ((await page.locator('[data-testid^="saved-item-"]').count()) > 0 && guard < 10) {
+  const del = page.locator('[data-testid^="saved-delete-"]').first();
+  await del.click();
+  await page.waitForTimeout(200);
+  guard++;
+}
+check((await page.locator('[data-testid="saved-empty"]').count()) === 1, "All saved plans deletable → empty state");
+koText = await txt('[data-testid="saved-empty"]');
+check(koText.includes("저장한 여행 계획이 없습니다") && koText.includes("인원·날짜·골프장을 설정한 뒤"), "KO empty state copy");
+check(!koText.includes("No saved trip plans yet"), "KO empty state has no English leftover");
+
+// Toggle back to EN and verify
+await click('[data-testid="lang-en"]');
+await page.waitForTimeout(300);
+check((await page.getAttribute("html", "lang")) === "en", "html lang = en after switching back");
+check((await bodyText()).includes("Trip Estimate & Inquiry"), "EN quote restored after toggle back");
+check((await txt('[data-testid="saved-empty"]')).includes("No saved trip plans yet"), "EN empty state copy");
+check(
+  (await txt('[data-testid="summary-preview"]')).includes("PH GOLF TOUR — TRIP INQUIRY"),
+  "EN summary preview after switching back (inquiry lang EN)"
+);
+// Toggle to Korean again to verify persistence after reload
+await click('[data-testid="lang-ko"]');
+await page.reload({ waitUntil: "networkidle" });
+await waitVisible('[data-testid="panel-quote"]');
+await page.waitForTimeout(350);
+check((await page.getAttribute("html", "lang")) === "ko", "Persisted lang = ko after reload");
+check((await txt('[data-testid="hero-title"]')) === "따가이따이 & 마닐라", "Persisted KO view after reload");
+// Back to English for desktop context (new context anyway)
+await click('[data-testid="lang-en"]');
+
+/* -------------------------------------------------------------------------- */
+section("09 · PWA manifest & icons");
+const assetChecks = await page.evaluate(async () => {
+  const out = [];
+  for (const url of [
+    "/manifest.json",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-1024.png",
+    "/apple-touch-icon.png",
+    "/icon-maskable-192.png",
+    "/icon-maskable-512.png",
+    "/images/clark.jpg",
+    "/images/tagaytay.webp",
+    "/images/cebu.jpg",
+  ]) {
+    const res = await fetch(url);
+    out.push({ url, status: res.status, type: res.headers.get("content-type") || "" });
+  }
+  const manifest = await (await fetch("/manifest.json")).json();
+  return { out, manifest };
+});
+for (const a of assetChecks.out) {
+  check(a.status === 200, `Asset ${a.url} → 200 (${a.type})`);
+}
+const manifest = assetChecks.manifest;
+check(manifest.display === "standalone", "Manifest display = standalone");
+check(manifest.theme_color === "#123B2A" && manifest.background_color === "#F5F1E6", "Manifest theme/background colors");
+check(manifest.icons.length === 5, "Manifest lists 5 icons (any + maskable + apple)");
+const headMeta = await page.evaluate(() => ({
+  appleCapable: document.querySelector('meta[name="apple-mobile-web-app-capable"]')?.getAttribute("content"),
+  appleTitle: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute("content"),
+  themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute("content"),
+  viewport: document.querySelector('meta[name="viewport"]')?.getAttribute("content"),
+  manifest: document.querySelector('link[rel="manifest"]')?.getAttribute("href"),
+  appleIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute("href"),
+}));
+check(headMeta.appleCapable === "yes", "apple-mobile-web-app-capable = yes");
+check(headMeta.appleTitle === "PH Golf Tour", "apple-mobile-web-app-title = PH Golf Tour");
+check(headMeta.themeColor === "#123B2A", "theme-color = #123B2A");
+check((headMeta.viewport || "").includes("viewport-fit=cover"), "viewport-fit=cover present");
+check(headMeta.manifest === "/manifest.json", "manifest link present");
+check((headMeta.appleIcon || "").includes("apple-touch-icon"), "apple-touch-icon link present");
+
+/* -------------------------------------------------------------------------- */
+section("10 · Desktop 1280×800 overview");
+const dctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
+const dpage = await dctx.newPage();
+const dConsoleErrors = [];
+dpage.on("console", (m) => {
+  if (m.type() === "error") dConsoleErrors.push(m.text());
+});
+dpage.on("pageerror", (e) => dConsoleErrors.push("PAGEERROR " + e.message));
+await dpage.goto(BASE + "/", { waitUntil: "networkidle" });
+await dpage.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
+await dpage.waitForTimeout(400);
+check((await dpage.locator('[data-testid="section-nav"]').isVisible()), "Desktop section nav visible");
+check((await dpage.locator('[data-testid="bottom-nav"]').isVisible()) === false, "Mobile bottom nav hidden on desktop");
+check((await dpage.locator('[data-testid="estimator-sidebar"]').isVisible()) === false, "Overview is full-width (no sidebar on hub)");
+const cards = await dpage.locator('[data-testid^="hub-card-"]').evaluateAll((els) =>
+  els.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) };
+  })
+);
+check(cards.length === 3 && cards.every((c) => c.y === cards[0].y) && cards[0].w > 280, `Desktop hub shows 3 side-by-side cards (w=${cards.map((c) => c.w).join("/")})`);
+check(
+  await dpage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow at 1280px"
+);
+await dpage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-desktop.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-preview-desktop.png"));
+await dpage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-desktop-full.png"), fullPage: true });
+
+// Sidebar estimator on section tabs + course interaction
+await dpage.locator('[data-testid="nav-courses"]').click();
+await dpage.locator('[data-testid="panel-courses"]').waitFor({ state: "visible" });
+await dpage.waitForTimeout(300);
+check(await dpage.locator('[data-testid="estimator-sidebar"]').isVisible(), "Sidebar estimator visible on courses tab (desktop)");
+check((await dpage.locator('[data-testid="sidebar-per-total"]').innerText()).trim() === "$990", "Sidebar default per-golfer = $990 (260+295+225+75+135)");
+await dpage.locator('[data-testid="course-highlands"]').click();
+await dpage.waitForTimeout(250);
+check((await dpage.locator('[data-testid="sidebar-per-total"]').innerText()).trim() === "$1,160", "Sidebar updates after adding Highlands → $1,160");
+await dpage.locator('[data-testid="open-quote"]').click();
+await dpage.locator('[data-testid="panel-quote"]').waitFor({ state: "visible" });
+check(await dpage.locator('[data-testid="qt-breakdown"]').isVisible(), "Open full quote navigates to quote tab");
+await dpage.waitForTimeout(700);
+await dpage.evaluate(() => {
+  document.documentElement.style.scrollBehavior = "auto";
+  window.scrollTo(0, 0);
+});
+await dpage.waitForTimeout(300);
+await dpage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-desktop-quote.png"), fullPage: false });
+console.log("shot:", path.join(SHOTS, "ph-golf-preview-desktop-quote.png"));
+await dpage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-desktop-quote-full.png"), fullPage: true });
+await dctx.close();
+
+/* -------------------------------------------------------------------------- */
+section("10b · Dark mode smoke test (prefers-color-scheme: dark, 390×844)");
+const darkCtx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+  isMobile: true,
+  hasTouch: true,
+  locale: "en-US",
+  colorScheme: "dark",
+});
+const darkPage = await darkCtx.newPage();
+const darkErrors = [];
+darkPage.on("console", (m) => {
+  if (m.type() === "error") darkErrors.push(m.text());
+});
+darkPage.on("pageerror", (e) => darkErrors.push(e.message));
+await darkPage.goto(BASE + "/", { waitUntil: "networkidle" });
+await darkPage.locator('[data-testid="hero-title"]').waitFor({ state: "visible" });
+await darkPage.waitForTimeout(350);
+const darkBg = await darkPage.evaluate(() => getComputedStyle(document.body).backgroundColor);
+check(darkBg === "rgb(14, 24, 19)", `Dark mode body background applies (${darkBg})`);
+check(
+  await darkPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+  "No horizontal overflow in dark mode"
+);
+await darkPage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-dark.png") });
+console.log("shot:", path.join(SHOTS, "ph-golf-preview-dark.png"));
+await darkPage.locator('[data-testid="bottomnav-quote"]').click();
+await darkPage.locator('[data-testid="panel-quote"]').waitFor({ state: "visible" });
+await darkPage.waitForTimeout(400);
+await darkPage.screenshot({ path: path.join(SHOTS, "ph-golf-preview-dark-quote.png") });
+check(darkErrors.length === 0, `No console/page errors in dark mode (${darkErrors.length})${darkErrors.length ? " :: " + darkErrors.join(" | ") : ""}`);
+await darkCtx.close();
+
+/* -------------------------------------------------------------------------- */
+section("11 · Console / network health");
+check(pageErrors.length === 0, `No page errors (${pageErrors.length})`);
+check(consoleErrors.length === 0, `No console errors on mobile (${consoleErrors.length})${consoleErrors.length ? " :: " + consoleErrors.join(" | ") : ""}`);
+check(badResponses.length === 0, `No failed/4xx+ requests on mobile (${badResponses.length})${badResponses.length ? " :: " + badResponses.join(" | ") : ""}`);
+check(dConsoleErrors.length === 0, `No console errors on desktop (${dConsoleErrors.length})${dConsoleErrors.length ? " :: " + dConsoleErrors.join(" | ") : ""}`);
+
+await ctx.close();
+await browser.close();
+
+/* -------------------------------------------------------------------------- */
+const failed = results.filter((r) => !r.ok);
+console.log(`\n========== SUMMARY: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ==========`);
+if (failed.length) {
+  for (const f of failed) console.log("FAILED:", f.msg);
+  process.exit(1);
+}

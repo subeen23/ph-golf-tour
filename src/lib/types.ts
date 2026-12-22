@@ -1,0 +1,102 @@
+export type Lang = "en" | "ko";
+export type RegionId = "clark" | "tagaytay" | "cebu";
+export type Currency = "USD" | "KRW" | "PHP";
+export type TabId = "overview" | "itinerary" | "courses" | "stay" | "food" | "quote";
+export type TeeTime = "06:30" | "07:00" | "07:30" | "08:00";
+
+export interface Localized {
+  en: string;
+  ko: string;
+}
+
+export type HotelTier = "luxury5" | "comfort4" | "city5" | "resort5";
+export type SpotKind = "dining" | "nightlife";
+
+export interface Course {
+  id: string;
+  feeUsd: number;
+  name: Localized;
+  meta: Localized;
+  /** Static closed-day / booking warning from the 2026 guide. */
+  warn?: Localized;
+  /** Weekdays the course is closed (0 = Sunday … 6 = Saturday). */
+  closedDays?: number[];
+  /** Guest rounds only accepted on weekdays (Sat/Sun excluded). */
+  weekdayOnly?: boolean;
+}
+
+export interface Hotel {
+  id: string;
+  nightUsd: number;
+  tier: HotelTier;
+  name: Localized;
+  meta: Localized;
+}
+
+export interface Spot {
+  id: string;
+  kind: SpotKind;
+  type: Localized;
+  name: string;
+  desc: Localized;
+}
+
+export interface FlightOption {
+  tag: Localized;
+  text: Localized;
+}
+
+export interface ItineraryDay {
+  d: Localized;
+  t: Localized;
+  x: Localized;
+}
+
+export interface Region {
+  id: RegionId;
+  img: string;
+  flightBaseUsd: number;
+  title: Localized;
+  /** Short label for the region strip. */
+  short: Localized;
+  shortSub: Localized;
+  sub: Localized;
+  blurb: Localized;
+  tags: Localized[];
+  flightShort: Localized;
+  bestDays: Localized;
+  flights: FlightOption[];
+  itinerary: ItineraryDay[];
+  courses: Course[];
+  hotels: Hotel[];
+  spots: Spot[];
+}
+
+export interface PlanSnapshot {
+  region: RegionId;
+  golfers: number;
+  nights: number;
+  currency: Currency;
+  tee: TeeTime;
+  startDate: string;
+  selectedCourses: Record<RegionId, string[]>;
+  hotel: Record<RegionId, string>;
+  favorites: Record<RegionId, string[]>;
+  diningPerNightUsd: number;
+  note: string;
+}
+
+export interface SavedPlan extends PlanSnapshot {
+  id: string;
+  createdAt: string;
+  savedLang: Lang;
+}
+
+export interface AppState extends PlanSnapshot {
+  lang: Lang;
+  tab: TabId;
+  summaryLang: Lang;
+  savedPlans: SavedPlan[];
+  /** Set after a save/copy so the UI can confirm the demo action. */
+  lastRef: string | null;
+}
